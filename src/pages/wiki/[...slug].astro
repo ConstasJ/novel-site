@@ -1,0 +1,77 @@
+---
+import { getCollection, render, type CollectionEntry } from 'astro:content';
+import WikiLayout, { type BreadcrumbItem } from '../../layouts/WikiLayout.astro';
+import { getWikiGraph, type WikiArticleMeta } from '../../lib/wiki-graph';
+import { SECTION_LABEL_MAP, relMdPathToCanonicalSlug } from '../../lib/wiki-paths';
+
+export async function getStaticPaths() {
+  const entries = await getCollection('wiki');
+  const graph = getWikiGraph();
+
+  const paths = [];
+  for (const entry of entries) {
+    if (entry.data.type === 'redirect' || entry.data.type === 'index') {
+      continue;
+    }
+
+    const sourcePath = entry.filePath ?? entry.id;
+    const canonicalSlug = relMdPathToCanonicalSlug(sourcePath);
+    const article = graph.articlesBySlug.get(canonicalSlug);
+
+    if (!article) {
+      throw new Error(
+        `[wiki/[...slug]] Failed to match content entry "${sourcePath}" (computed slug "${canonicalSlug}") in WikiGraph.`,
+      );
+    }
+
+    paths.push({
+      params: { slug: article.slug },
+      props: { entry, article },
+    });
+  }
+
+  return paths;
+}
+
+interface Props {
+  entry: CollectionEntry<'wiki'>;
+  article: WikiArticleMeta;
+}
+
+const { entry, article } = Astro.props;
+const { Content, headings } = await render(entry);
+const graph = getWikiGraph();
+
+const secMeta = SECTION_LABEL_MAP[article.section] ?? {
+  code: '--',
+  label: article.section,
+  desc: '',
+};
+
+const breadcrumbs: BreadcrumbItem[] = [
+  { label: '首页', href: '/' },
+  { label: '百科', href: '/wiki/' },
+  { label: `${secMeta.code} · ${secMeta.label}`, href: `/wiki/${article.section}/` },
+  ...article.subPathSegments.map((seg) => ({ label: seg })),
+  { label: article.title },
+];
+
+const hasNavboxGroup = Boolean(article.navbox && graph.navboxGroups.has(article.navbox));
+const relatedTitle = hasNavboxGroup ? article.navbox! : '同板块相关词条';
+const relatedArticles = hasNavboxGroup
+  ? graph.navboxGroups.get(article.navbox!)!
+  : graph.getRelatedFallback(article.slug);
+
+const backlinks = graph.backlinksBySlug.get(article.slug) ?? [];
+---
+
+<WikiLayout
+  article={article}
+  breadcrumbs={breadcrumbs}
+  relatedTitle={relatedTitle}
+  relatedArticles={relatedArticles}
+  backlinks={backlinks}
+  headings={headings}
+>
+  <Content />
+</WikiLayout>

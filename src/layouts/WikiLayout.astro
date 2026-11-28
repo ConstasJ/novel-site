@@ -1,0 +1,423 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import HoverPreviewPopover from '../components/HoverPreviewPopover.vue';
+import type { BacklinkItem, WikiArticleMeta } from '../lib/wiki-graph';
+import { SECTION_LABEL_MAP, SECTION_ORDER } from '../lib/wiki-paths';
+import { getProjectBadgeClass } from '../lib/project-badges';
+
+export interface BreadcrumbItem {
+  label: string;
+  href?: string;
+}
+
+export interface TocHeading {
+  depth: number;
+  slug: string;
+  text: string;
+}
+
+export interface Props {
+  article: WikiArticleMeta;
+  breadcrumbs: BreadcrumbItem[];
+  relatedTitle: string;
+  relatedArticles: WikiArticleMeta[];
+  backlinks: BacklinkItem[];
+  headings: TocHeading[];
+}
+
+const {
+  article,
+  breadcrumbs,
+  relatedTitle,
+  relatedArticles,
+  backlinks,
+  headings,
+} = Astro.props;
+
+const tocHeadings = headings.filter(
+  (h) => h.depth >= 2 && h.depth <= 3 && !/^Navbox\s*[·・]/.test(h.text.trim()),
+);
+
+const backlinkGroups = SECTION_ORDER.map((secSlug) => {
+  const items = backlinks.filter((b) => b.section === secSlug);
+  const meta = SECTION_LABEL_MAP[secSlug];
+  return {
+    slug: secSlug,
+    code: meta.code,
+    label: meta.label,
+    items,
+  };
+}).filter((g) => g.items.length > 0);
+---
+
+<BaseLayout
+  title={article.title}
+  description={article.lead || `${article.title} — Project-SEKAITREE 正史百科词条`}
+  pageType="wiki"
+>
+  <div class="mx-auto max-w-[1440px] px-4 sm:px-6">
+    <!-- Mobile/Tablet (<1024px) Context Drawer Trigger -->
+    <div class="flex items-center justify-between border-b border-[var(--border-subtle)] py-2.5 lg:hidden">
+      <button
+        type="button"
+        id="wiki-sidebar-open"
+        aria-controls="wiki-left-sidebar"
+        aria-expanded="false"
+        class="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] cursor-pointer"
+      >
+        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M4 6h16M4 12h16M4 18h10" stroke-linecap="round" />
+        </svg>
+        <span>板块与主题圈</span>
+      </button>
+      <span class="text-xs text-[var(--text-muted)] truncate max-w-[55%]">
+        {relatedTitle}
+      </span>
+    </div>
+
+    <div class="flex items-start gap-6 xl:gap-8">
+      <!-- Backdrop for mobile drawer -->
+      <div
+        id="wiki-sidebar-backdrop"
+        class="fixed inset-0 z-40 hidden bg-black/40 lg:hidden"
+        aria-hidden="true"
+      ></div>
+
+      <!-- Left Context Sidebar (240px on >=1024px, slide-over drawer on <1024px) -->
+      <aside
+        id="wiki-left-sidebar"
+        aria-label="百科上下文导航"
+        class="fixed inset-y-0 left-0 z-50 hidden w-72 overflow-y-auto border-r border-[var(--border-subtle)] bg-[var(--bg-page)] p-4 lg:sticky lg:top-14 lg:z-10 lg:block lg:h-[calc(100vh-3.5rem)] lg:w-[240px] lg:shrink-0 lg:border-r lg:bg-transparent lg:py-6 lg:pr-4 lg:pl-0"
+      >
+        <div class="mb-4 flex items-center justify-between lg:hidden">
+          <span class="text-sm font-semibold text-[var(--text-primary)]">百科导航</span>
+          <button
+            type="button"
+            id="wiki-sidebar-close"
+            aria-label="关闭侧边栏"
+            class="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+
+        <!-- 5 Sections Quick Switcher -->
+        <div class="mb-6">
+          <h2 class="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-faint)]">
+            五大板块
+          </h2>
+          <ul class="space-y-0.5 text-sm">
+            {SECTION_ORDER.map((secSlug) => {
+              const meta = SECTION_LABEL_MAP[secSlug];
+              const isCurrent = secSlug === article.section;
+              return (
+                <li>
+                  <a
+                    href={`/wiki/${secSlug}/`}
+                    class:list={[
+                      'flex items-center justify-between rounded-md px-2.5 py-1.5 transition-colors',
+                      isCurrent
+                        ? 'bg-[var(--bg-subtle)] font-semibold text-[var(--brand-accent)]'
+                        : 'text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]',
+                    ]}
+                  >
+                    <span>{meta.code} · {meta.label}</span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        <!-- Current Navbox Group (or Fallback Related List) -->
+        <div>
+          <h2 class="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--text-faint)]">
+            {article.navbox ? '同主题圈 Navbox' : '相关词条推荐'}
+          </h2>
+          <p class="mb-2 px-2.5 text-xs font-semibold text-[var(--text-primary)]">
+            {relatedTitle}
+          </p>
+          <ul class="space-y-0.5 text-[13px]">
+            {relatedArticles.map((item) => {
+              const isSelf = item.slug === article.slug;
+              return (
+                <li>
+                  <a
+                    href={item.url}
+                    aria-current={isSelf ? 'page' : undefined}
+                    class:list={[
+                      'block rounded-md px-2.5 py-1 leading-snug transition-colors',
+                      isSelf
+                        ? 'bg-[var(--brand-accent)]/10 font-semibold text-[var(--brand-accent)]'
+                        : 'text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]',
+                    ]}
+                  >
+                    {item.title}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </aside>
+
+      <!-- Center Main Article Column (max-w-[820px], clears right-floated 290px Infobox) -->
+      <main class="min-w-0 flex-1 max-w-[820px] mx-auto py-6 sm:py-8">
+        <article
+          data-pagefind-body
+          data-pagefind-filter={`type:${article.type}`}
+        >
+          {/* Pagefind project facet filters */}
+          {article.projects.map((proj) => (
+            <span class="sr-only" data-pagefind-filter={`project:${proj}`}>{proj}</span>
+          ))}
+
+          {/* Pagefind weighted alias boost */}
+          {article.aliases.length > 0 && (
+            <div class="sr-only" data-pagefind-weight="8">
+              别名：{article.aliases.join(' ')}
+            </div>
+          )}
+
+          <!-- Multi-level Breadcrumbs -->
+          <nav aria-label="面包屑" class="mb-3 flex flex-wrap items-center gap-1.5 text-xs text-[var(--text-muted)]">
+            {breadcrumbs.map((crumb, idx) => (
+              <>
+                {idx > 0 && <span aria-hidden="true">/</span>}
+                {crumb.href ? (
+                  <a href={crumb.href} class="hover:text-[var(--brand-accent)] transition-colors">
+                    {crumb.label}
+                  </a>
+                ) : (
+                  <span class="text-[var(--text-primary)] font-medium">{crumb.label}</span>
+                )}
+              </>
+            ))}
+          </nav>
+
+          <!-- Article Header -->
+          <header class="mb-5 border-b border-[var(--border-subtle)] pb-4">
+            <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
+              {article.title}
+            </h1>
+
+            <div class="mt-3 flex flex-wrap items-center gap-1.5">
+              <span class="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--text-muted)]">
+                {article.type}
+              </span>
+              {article.projects.map((proj) => (
+                <a
+                  href={`/wiki/?project=${encodeURIComponent(proj)}`}
+                  class:list={[
+                    'rounded px-2 py-0.5 text-xs font-medium transition-opacity hover:opacity-85',
+                    getProjectBadgeClass(proj),
+                  ]}
+                >
+                  {proj}
+                </a>
+              ))}
+              {article.navbox && (
+                <a
+                  href={`/wiki/?navbox=${encodeURIComponent(article.navbox)}`}
+                  class="rounded border border-[var(--border-subtle)] bg-[var(--bg-page)] px-2 py-0.5 text-xs text-[var(--text-faint)] hover:border-[var(--brand-accent)] hover:text-[var(--brand-accent)] transition-colors"
+                >
+                  主题圈：{article.navbox}
+                </a>
+              )}
+            </div>
+
+            <!-- ?from= Redirect Notice Banner (populated client-side) -->
+            <div
+              id="redirect-from-banner"
+              role="status"
+              data-pagefind-ignore="all"
+              class="mt-3 hidden rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-800/60 dark:bg-sky-950/40 dark:text-sky-200"
+            >
+              <span>（重定向自 </span>
+              <strong id="redirect-from-name"></strong>
+              <span>）</span>
+            </div>
+
+            <!-- Stub Article Banner -->
+            {article.isStub && (
+              <div
+                role="note"
+                data-pagefind-ignore="all"
+                class="mt-3 flex items-start gap-2 rounded-md border border-amber-300/80 bg-amber-50/80 px-3 py-2 text-xs leading-relaxed text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200"
+              >
+                <span class="shrink-0 font-semibold">小作品</span>
+                <span>本词条目前为正史小作品（Stub），仅收录已确认的核心事实与索引信息，后续随正史推进扩充。</span>
+              </div>
+            )}
+          </header>
+
+          <!-- Collapsible TOC for < 1280px (keeps 1024px-1279px clear for 290px right-floated Infobox) -->
+          {tocHeadings.length > 0 && (
+            <details
+              data-pagefind-ignore="all"
+              class="mb-5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 xl:hidden"
+            >
+              <summary class="cursor-pointer select-none px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)]">
+                本页目录（{tocHeadings.length}）
+              </summary>
+              <nav aria-label="本页目录（折叠）" class="border-t border-[var(--border-subtle)] px-3.5 py-2.5">
+                <ul class="space-y-1 text-xs">
+                  {tocHeadings.map((h) => (
+                    <li class={h.depth === 3 ? 'pl-3.5' : ''}>
+                      <a
+                        href={`#${h.slug}`}
+                        class="text-[var(--text-muted)] hover:text-[var(--brand-accent)] transition-colors"
+                      >
+                        {h.text}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            </details>
+          )}
+
+          <!-- Rendered Markdown Body -->
+          <div id="wiki-article-body" class="wiki-prose clearfix">
+            <slot />
+          </div>
+        </article>
+
+        <!-- Backlinks Section (grouped by 5 sections, >12 items collapsed in <details>) -->
+        <section
+          aria-labelledby="backlinks-heading"
+          data-pagefind-ignore="all"
+          class="clear-both mt-10 border-t border-[var(--border-subtle)] pt-6"
+        >
+          <h2 id="backlinks-heading" class="text-base font-bold text-[var(--text-primary)]">
+            链入本页的词条
+            <span class="ml-1.5 text-xs font-normal text-[var(--text-muted)]">
+              （共 {backlinks.length} 篇）
+            </span>
+          </h2>
+
+          {backlinkGroups.length === 0 ? (
+            <p class="mt-2 text-xs text-[var(--text-faint)]">暂无其他词条链入本页。</p>
+          ) : (
+            <div class="mt-4 space-y-4">
+              {backlinkGroups.map((group) => {
+                const visibleItems = group.items.slice(0, 12);
+                const hiddenItems = group.items.slice(12);
+                return (
+                  <div class="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 p-3.5">
+                    <h3 class="mb-2 text-xs font-semibold text-[var(--text-muted)]">
+                      {group.code} · {group.label}（{group.items.length}）
+                    </h3>
+                    <ul class="flex flex-wrap gap-x-3 gap-y-1.5 text-xs">
+                      {visibleItems.map((item) => (
+                        <li>
+                          <a
+                            href={item.url}
+                            class="text-[var(--brand-accent)] hover:underline underline-offset-2"
+                          >
+                            {item.title}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                    {hiddenItems.length > 0 && (
+                      <details class="mt-2.5">
+                        <summary class="cursor-pointer select-none text-xs font-medium text-[var(--text-muted)] hover:text-[var(--brand-accent)]">
+                          展开其余 {hiddenItems.length} 条
+                        </summary>
+                        <ul class="mt-2 flex flex-wrap gap-x-3 gap-y-1.5 border-t border-[var(--border-subtle)] pt-2 text-xs">
+                          {hiddenItems.map((item) => (
+                            <li>
+                              <a
+                                href={item.url}
+                                class="text-[var(--brand-accent)] hover:underline underline-offset-2"
+                              >
+                                {item.title}
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </main>
+
+      <!-- Right Sticky TOC (visible only on >=1280px / xl) -->
+      <aside
+        aria-label="本页目录"
+        class="hidden xl:block w-[220px] shrink-0 sticky top-14 h-[calc(100vh-3.5rem)] overflow-y-auto py-6 pl-4 border-l border-[var(--border-subtle)]"
+      >
+        <h2 class="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-faint)]">
+          本页目录
+        </h2>
+        {tocHeadings.length === 0 ? (
+          <p class="text-xs text-[var(--text-faint)]">本页无分节目录</p>
+        ) : (
+          <nav>
+            <ul class="space-y-1.5 text-xs leading-snug">
+              {tocHeadings.map((h) => (
+                <li class={h.depth === 3 ? 'pl-3' : ''}>
+                  <a
+                    href={`#${h.slug}`}
+                    class="block text-[var(--text-muted)] hover:text-[var(--brand-accent)] transition-colors"
+                  >
+                    {h.text}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+      </aside>
+    </div>
+  </div>
+
+  <HoverPreviewPopover client:idle />
+
+  <script is:inline>
+    (function () {
+      // 1. Handle ?from= redirect notice banner and clean URL query
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var from = params.get('from');
+        if (from) {
+          var banner = document.getElementById('redirect-from-banner');
+          var nameEl = document.getElementById('redirect-from-name');
+          if (banner && nameEl) {
+            nameEl.textContent = from;
+            banner.classList.remove('hidden');
+          }
+          params.delete('from');
+          var nextQuery = params.toString();
+          var cleanUrl =
+            window.location.pathname +
+            (nextQuery ? '?' + nextQuery : '') +
+            window.location.hash;
+          window.history.replaceState(null, '', cleanUrl);
+        }
+      } catch (e) {}
+
+      // 2. Mobile left sidebar drawer toggle
+      var openBtn = document.getElementById('wiki-sidebar-open');
+      var closeBtn = document.getElementById('wiki-sidebar-close');
+      var sidebar = document.getElementById('wiki-left-sidebar');
+      var backdrop = document.getElementById('wiki-sidebar-backdrop');
+
+      function setDrawer(open) {
+        if (!sidebar || !backdrop || !openBtn) return;
+        sidebar.classList.toggle('hidden', !open);
+        backdrop.classList.toggle('hidden', !open);
+        openBtn.setAttribute('aria-expanded', String(open));
+      }
+
+      if (openBtn) openBtn.addEventListener('click', function () { setDrawer(true); });
+      if (closeBtn) closeBtn.addEventListener('click', function () { setDrawer(false); });
+      if (backdrop) backdrop.addEventListener('click', function () { setDrawer(false); });
+    })();
+  </script>
+</BaseLayout>
