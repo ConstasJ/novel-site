@@ -1,0 +1,9 @@
+{
+  "name": "novel-site",
+  "entry": "./functions/index.js",
+  "installCommand": "pnpm install --frozen-lockfile",
+  "buildCommand": "pnpm run build",
+  "assets": {
+    "directory": "./dist"
+  }
+}

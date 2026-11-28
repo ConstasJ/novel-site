@@ -1,0 +1,79 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { AstroIntegration } from 'astro';
+import { clearWikiGraphCache, getWikiGraph } from '../lib/wiki-graph';
+import { resolveRedirect } from '../../functions/redirect-core.mjs';
+
+function writeJsonIfChanged(filePath: string, payload: unknown): void {
+  const nextContent = JSON.stringify(payload) + '\n';
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  if (fs.existsSync(filePath)) {
+    const existing = fs.readFileSync(filePath, 'utf8');
+    if (existing === nextContent) return;
+  }
+  fs.writeFileSync(filePath, nextContent, 'utf8');
+}
+
+function generateRedirectsArtifact(rootDir: string): void {
+  const wikiDir = path.join(rootDir, 'src/content/wiki');
+  if (!fs.existsSync(wikiDir)) return;
+  const graph = getWikiGraph(wikiDir);
+  const outPath = path.join(rootDir, 'functions/redirects.generated.json');
+  writeJsonIfChanged(outPath, graph.edgeRedirectMap);
+}
+
+export function wikiArtifactsIntegration(): AstroIntegration {
+  let rootDir = process.cwd();
+
+  return {
+    name: 'wiki-artifacts-plugin',
+    hooks: {
+      'astro:config:setup': ({ config }) => {
+        rootDir = fileURLToPath(config.root);
+        generateRedirectsArtifact(rootDir);
+      },
+      'astro:build:start': () => {
+        clearWikiGraphCache();
+        generateRedirectsArtifact(rootDir);
+      },
+      'astro:build:done': ({ dir }) => {
+        const wikiDir = path.join(rootDir, 'src/content/wiki');
+        if (!fs.existsSync(wikiDir)) return;
+        const graph = getWikiGraph(wikiDir);
+        const distDir = fileURLToPath(dir);
+        const previewsPath = path.join(distDir, 'data/wiki-previews.json');
+        writeJsonIfChanged(previewsPath, graph.previewsPayload);
+      },
+      'astro:server:setup': ({ server }) => {
+        server.middlewares.use((req, res, next) => {
+          if (!req.url) {
+            next();
+            return;
+          }
+
+          const url = new URL(req.url, 'http://localhost');
+          const wikiDir = path.join(rootDir, 'src/content/wiki');
+          const graph = getWikiGraph(wikiDir);
+
+          if (url.pathname === '/data/wiki-previews.json') {
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify(graph.previewsPayload));
+            return;
+          }
+
+          const hit = resolveRedirect(url.pathname, graph.edgeRedirectMap);
+          if (hit) {
+            res.statusCode = 302;
+            res.setHeader('Location', hit.location);
+            res.end();
+            return;
+          }
+
+          next();
+        });
+      },
+    },
+  };
+}
