@@ -2,11 +2,12 @@
 /**
  * verify-site-build.mjs - 生产构建后全站硬校验门禁（Task 9）
  *
- * 强制校验全部 6 项上线指标，任意失败立即打印详情并 exit 1：
- * 1. 页面完整存在（401 百科正文 + 6 间章 + 3 元文档 + 首页 + 百科总厅 + 5 板块 + 作品/间章/元文档目录 + 404.html）
- * 2. 产物完整存在（redirects.generated.json 616/274、articles.generated.json、wiki-previews.json 401、wiki-aliases.json、dist/pagefind/）
+ * 期望计数全部基于 src/content/{wiki,works,meta} 与 _export-manifest.json 动态实算，
+ * 避免日后增删正史词条时因硬编码常量误报。任意失败立即打印详情并 exit 1：
+ * 1. 页面完整存在（全部正史词条 + 全部间章 + 全部元文档 + 首页/百科总厅/5 板块/作品/间章/元文档目录/404.html）
+ * 2. 产物完整存在（redirects.generated.json、articles.generated.json、wiki-previews.json、wiki-aliases.json、dist/pagefind/）
  * 3. 全站内部 <a href> 0 断链，且带 #锚点 链接 100% 命中目标页面真实渲染 DOM id
- * 4. 616/616 重定向目标 HTML 存在，且 274/274 带锚点重定向 id 100% 存在于目标 HTML DOM
+ * 4. 全部重定向目标 HTML 存在，且全部带锚点重定向 id 100% 存在于目标 HTML DOM
  * 5. 零私密路径泄漏（无 .agents / 90-archive / 30-ref / AIC.txt 泄漏）
  * 6. ESA Pages 文件配额红线：dist/ 总文件数严格 < 1,500
  */
@@ -17,7 +18,11 @@ import { SECTION_SLUG_MAP, normalizeSlugSegment } from '../functions/redirect-co
 
 const ROOT_DIR = process.cwd();
 const DIST_DIR = path.join(ROOT_DIR, 'dist');
-const WIKI_SRC_DIR = path.join(ROOT_DIR, 'src/content/wiki');
+const CONTENT_DIR = path.join(ROOT_DIR, 'src/content');
+const WIKI_SRC_DIR = path.join(CONTENT_DIR, 'wiki');
+const WORKS_INTERLOGUE_DIR = path.join(CONTENT_DIR, 'works/project-nova/interlogue-a');
+const META_SRC_DIR = path.join(CONTENT_DIR, 'meta');
+const MANIFEST_PATH = path.join(CONTENT_DIR, '_export-manifest.json');
 const MAX_DIST_FILES = 1500;
 
 const errors = [];
@@ -33,6 +38,15 @@ function walkFiles(dir, acc = []) {
     }
   }
   return acc;
+}
+
+function collectMarkdownStems(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+    .map((entry) => entry.name.slice(0, -3))
+    .sort();
 }
 
 function safeDecode(value) {
@@ -94,7 +108,6 @@ function extractIdsFromHtml(html) {
 
 function extractAnchorHrefsFromHtml(html) {
   const hrefs = [];
-  // Match <a ... href="..."> (case-insensitive)
   const tagRe = /<a\b[^>]*\bhref=(?:"([^"]*)"|'([^']*)')[^>]*>/gi;
   let m;
   while ((m = tagRe.exec(html)) !== null) {
@@ -118,15 +131,85 @@ function distHtmlToUrlPath(htmlFile) {
 }
 
 // =========================================================================
-// 0. dist/ 存在性校验
+// 0. dist/ 与导出清单存在性校验，并从 src/content 动态计算期望计数
 // =========================================================================
 if (!fs.existsSync(DIST_DIR)) {
   console.error('[verify-site-build] ERROR: dist/ 目录不存在，请先运行 astro build');
   process.exit(1);
 }
 
+const wikiSrcFiles = walkFiles(WIKI_SRC_DIR).filter((f) => f.endsWith('.md'));
+const canonicalWikiSlugs = [];
+let expectedRedirectCount = 0;
+let expectedAnchoredRedirectCount = 0;
+let expectedIndexCount = 0;
+
+for (const abs of wikiSrcFiles) {
+  const raw = fs.readFileSync(abs, 'utf8');
+  const fm = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/)?.[1] ?? '';
+  const type = fm.match(/^type:\s*(.+)$/m)?.[1]?.trim();
+  if (!type) {
+    errors.push(`[Frontmatter 缺失 type] ${path.relative(ROOT_DIR, abs).replace(/\\/g, '/')}`);
+    continue;
+  }
+  if (type === 'index') {
+    expectedIndexCount++;
+    continue;
+  }
+  if (type === 'redirect') {
+    expectedRedirectCount++;
+    const target = fm.match(/^target:\s*(.+)$/m)?.[1]?.trim() ?? '';
+    if (target.includes('#')) {
+      expectedAnchoredRedirectCount++;
+    }
+    continue;
+  }
+  const rel = path.relative(WIKI_SRC_DIR, abs).replace(/\\/g, '/');
+  canonicalWikiSlugs.push(relMdPathToCanonicalSlug(rel));
+}
+
+const expectedArticleCount = canonicalWikiSlugs.length;
+const workSlugs = collectMarkdownStems(WORKS_INTERLOGUE_DIR);
+const metaSlugs = collectMarkdownStems(META_SRC_DIR);
+
+if (expectedArticleCount <= 0) {
+  errors.push('[内容异常] src/content/wiki 未扫描到任何正史词条');
+}
+if (expectedRedirectCount <= 0) {
+  errors.push('[内容异常] src/content/wiki 未扫描到任何重定向存根');
+}
+if (workSlugs.length <= 0) {
+  errors.push('[内容异常] src/content/works 未扫描到任何作品章节');
+}
+if (metaSlugs.length <= 0) {
+  errors.push('[内容异常] src/content/meta 未扫描到任何元文档');
+}
+
+// Cross-check against _export-manifest.json
+if (!fs.existsSync(MANIFEST_PATH)) {
+  errors.push('[缺失导出清单] src/content/_export-manifest.json');
+} else {
+  const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
+  const totalWikiSrc = expectedArticleCount + expectedRedirectCount + expectedIndexCount;
+  if (manifest?.counts?.wiki !== totalWikiSrc) {
+    errors.push(
+      `[清单计数不一致] _export-manifest.json counts.wiki=${manifest?.counts?.wiki}，实际扫描 ${totalWikiSrc}（正文 ${expectedArticleCount} + 重定向 ${expectedRedirectCount} + 索引 ${expectedIndexCount}）`,
+    );
+  }
+  if (manifest?.counts?.works !== workSlugs.length) {
+    errors.push(
+      `[清单计数不一致] _export-manifest.json counts.works=${manifest?.counts?.works}，实际扫描 ${workSlugs.length}`,
+    );
+  }
+  if (manifest?.counts?.meta !== metaSlugs.length) {
+    errors.push(
+      `[清单计数不一致] _export-manifest.json counts.meta=${manifest?.counts?.meta}，实际扫描 ${metaSlugs.length}`,
+    );
+  }
+}
+
 // =========================================================================
-// 1. 页面完整性校验（401 百科 + 6 间章 + 3 元文档 + 11 核心入口/404）
+// 1. 页面完整性校验（核心入口 + 全部间章 + 全部元文档 + 全部正史词条）
 // =========================================================================
 const expectedStaticPages = [
   '/',
@@ -139,38 +222,18 @@ const expectedStaticPages = [
   '/wiki/stories/',
   '/works/',
   '/works/project-nova/interlogue-a/',
-  '/works/project-nova/interlogue-a/interlogue-1/',
-  '/works/project-nova/interlogue-a/interlogue-2/',
-  '/works/project-nova/interlogue-a/shugiin-consult-virt/',
-  '/works/project-nova/interlogue-a/interlogue-3/',
-  '/works/project-nova/interlogue-a/interlogue-4/',
-  '/works/project-nova/interlogue-a/interlogue-5/',
+  ...workSlugs.map((slug) => `/works/project-nova/interlogue-a/${slug}/`),
   '/meta/',
-  '/meta/watanabe-proposal/',
-  '/meta/watanabe-proposal-old/',
-  '/meta/author-talk/',
+  ...metaSlugs.map((slug) => `/meta/${slug}/`),
 ];
 
+let presentStaticPages = 0;
 for (const pageUrl of expectedStaticPages) {
-  if (!urlPathToDistFile(pageUrl)) {
+  if (urlPathToDistFile(pageUrl)) {
+    presentStaticPages++;
+  } else {
     errors.push(`[缺失核心页面] ${pageUrl}`);
   }
-}
-
-// Collect all 401 canonical wiki articles from src/content/wiki
-const wikiSrcFiles = walkFiles(WIKI_SRC_DIR).filter((f) => f.endsWith('.md'));
-const canonicalWikiSlugs = [];
-for (const abs of wikiSrcFiles) {
-  const raw = fs.readFileSync(abs, 'utf8');
-  const fm = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/)?.[1] ?? '';
-  const type = fm.match(/^type:\s*(.+)$/m)?.[1]?.trim();
-  if (!type || type === 'redirect' || type === 'index') continue;
-  const rel = path.relative(WIKI_SRC_DIR, abs).replace(/\\/g, '/');
-  canonicalWikiSlugs.push(relMdPathToCanonicalSlug(rel));
-}
-
-if (canonicalWikiSlugs.length !== 401) {
-  errors.push(`[正史词条数异常] 期望 401 篇，实际扫描到 ${canonicalWikiSlugs.length} 篇`);
 }
 
 let presentWikiPages = 0;
@@ -198,18 +261,23 @@ if (!fs.existsSync(redirectsJsonPath)) {
 } else {
   redirectMap = JSON.parse(fs.readFileSync(redirectsJsonPath, 'utf8'));
   const redirCount = Object.keys(redirectMap).length;
-  if (redirCount !== 616) {
-    errors.push(`[重定向计数异常] functions/redirects.generated.json 期望 616 条，实际 ${redirCount} 条`);
+  if (redirCount !== expectedRedirectCount) {
+    errors.push(
+      `[重定向计数异常] functions/redirects.generated.json 期望 ${expectedRedirectCount} 条，实际 ${redirCount} 条`,
+    );
   }
 }
 
 let articlesMap = {};
+const expectedMinEdgeAliases = expectedArticleCount + 6 + workSlugs.length + metaSlugs.length + 3;
 if (!fs.existsSync(articlesJsonPath)) {
   errors.push('[缺失产物] functions/articles.generated.json');
 } else {
   articlesMap = JSON.parse(fs.readFileSync(articlesJsonPath, 'utf8'));
-  if (Object.keys(articlesMap).length < 407) {
-    errors.push(`[边缘兜底表异常] functions/articles.generated.json 条目过少 (${Object.keys(articlesMap).length})`);
+  if (Object.keys(articlesMap).length < expectedMinEdgeAliases) {
+    errors.push(
+      `[边缘兜底表异常] functions/articles.generated.json 期望至少 ${expectedMinEdgeAliases} 条，实际 ${Object.keys(articlesMap).length} 条`,
+    );
   }
 }
 
@@ -217,8 +285,10 @@ if (!fs.existsSync(previewsJsonPath)) {
   errors.push('[缺失产物] dist/data/wiki-previews.json');
 } else {
   const previews = JSON.parse(fs.readFileSync(previewsJsonPath, 'utf8'));
-  if (Object.keys(previews).length !== 401) {
-    errors.push(`[悬停预览表异常] dist/data/wiki-previews.json 期望 401 条，实际 ${Object.keys(previews).length} 条`);
+  if (Object.keys(previews).length !== expectedArticleCount) {
+    errors.push(
+      `[悬停预览表异常] dist/data/wiki-previews.json 期望 ${expectedArticleCount} 条，实际 ${Object.keys(previews).length} 条`,
+    );
   }
 }
 
@@ -227,8 +297,10 @@ if (!fs.existsSync(aliasesJsonPath)) {
 } else {
   const aliasesObj = JSON.parse(fs.readFileSync(aliasesJsonPath, 'utf8'));
   const aliasKeys = Object.keys(aliasesObj?.aliases ?? {});
-  if (aliasKeys.length < 400) {
-    errors.push(`[别名索引表异常] dist/data/wiki-aliases.json 条目过少 (${aliasKeys.length})`);
+  if (aliasKeys.length < expectedArticleCount) {
+    errors.push(
+      `[别名索引表异常] dist/data/wiki-aliases.json 条目过少 (${aliasKeys.length} < ${expectedArticleCount})`,
+    );
   }
 }
 
@@ -267,7 +339,6 @@ for (const htmlFile of allHtmlFiles) {
   const content = htmlContentByFile.get(htmlFile);
   const pageUrl = distHtmlToUrlPath(htmlFile);
 
-  // Leak check on HTML content
   for (const { name, re } of LEAK_PATTERNS) {
     if (re.test(content)) {
       errors.push(`[私密路径泄漏] ${relDist(htmlFile)} 命中 ${name}`);
@@ -279,14 +350,12 @@ for (const htmlFile of allHtmlFiles) {
     if (!rawHref) continue;
     if (/^(?:https?:|mailto:|tel:|javascript:|data:)/i.test(rawHref)) continue;
 
-    // Check href-specific leak markers
     if (/(?:\.agents|90-archive|30-ref|AIC\.txt)/i.test(rawHref)) {
       errors.push(`[私密链接泄漏] ${pageUrl} -> ${rawHref}`);
     }
 
     totalInternalLinks++;
 
-    // Split hash and query
     const hashIdx = rawHref.indexOf('#');
     const pathAndQuery = hashIdx === -1 ? rawHref : rawHref.slice(0, hashIdx);
     const rawAnchor = hashIdx === -1 ? '' : rawHref.slice(hashIdx + 1);
@@ -297,7 +366,6 @@ for (const htmlFile of allHtmlFiles) {
 
     let targetFile;
     if (!pathOnly) {
-      // Same-page anchor `#foo`
       targetFile = htmlFile;
     } else {
       const resolvedUrl = new URL(pathOnly, `https://novels.constasj.vip${pageUrl}`);
@@ -318,14 +386,15 @@ for (const htmlFile of allHtmlFiles) {
       if (!targetIds || !targetIds.has(decodedAnchor)) {
         brokenAnchors++;
         if (brokenAnchors <= 30) {
-          errors.push(`[死锚点] ${pageUrl} -> ${rawHref} (目标 ${relDist(targetFile)} 不存在 id="${decodedAnchor}")`);
+          errors.push(
+            `[死锚点] ${pageUrl} -> ${rawHref} (目标 ${relDist(targetFile)} 不存在 id="${decodedAnchor}")`,
+          );
         }
       }
     }
   }
 }
 
-// Also check JSON data payloads for leak markers
 for (const jsonPath of [previewsJsonPath, aliasesJsonPath]) {
   if (!fs.existsSync(jsonPath)) continue;
   const text = fs.readFileSync(jsonPath, 'utf8');
@@ -337,7 +406,7 @@ for (const jsonPath of [previewsJsonPath, aliasesJsonPath]) {
 }
 
 // =========================================================================
-// 4. 616/616 重定向目标存在性与 274/274 锚点 DOM 存在性校验
+// 4. 全部重定向目标存在性与带锚点 DOM id 存在性校验
 // =========================================================================
 let redirectTargetsChecked = 0;
 let redirectTargetsOk = 0;
@@ -366,8 +435,10 @@ for (const [sourcePath, entry] of Object.entries(redirectMap)) {
   }
 }
 
-if (redirectAnchorsChecked !== 274) {
-  errors.push(`[带锚点重定向数异常] 期望 274 条，实际 ${redirectAnchorsChecked} 条`);
+if (redirectAnchorsChecked !== expectedAnchoredRedirectCount) {
+  errors.push(
+    `[带锚点重定向数异常] 期望 ${expectedAnchoredRedirectCount} 条，实际 ${redirectAnchorsChecked} 条`,
+  );
 }
 
 // =========================================================================
@@ -382,8 +453,8 @@ if (totalDistFiles >= MAX_DIST_FILES) {
 // 6. 汇总报告与退出码
 // =========================================================================
 console.log('=== Project-SEKAITREE 站点构建硬校验报告 ===');
-console.log(`- 核心静态入口页: ${expectedStaticPages.length}/${expectedStaticPages.length}`);
-console.log(`- 正史百科详情页: ${presentWikiPages}/401`);
+console.log(`- 核心静态入口页: ${presentStaticPages}/${expectedStaticPages.length} (含间章 ${workSlugs.length} + 元文档 ${metaSlugs.length})`);
+console.log(`- 正史百科详情页: ${presentWikiPages}/${expectedArticleCount}`);
 console.log(`- 扫描 HTML 页面: ${allHtmlFiles.length}`);
 console.log(`- 站内链接校验:   ${totalInternalLinks} 条 (断链 ${brokenLinks}, 带锚点 ${totalAnchoredLinks}, 死锚点 ${brokenAnchors})`);
 console.log(`- 边缘重定向校验: ${redirectTargetsOk}/${redirectTargetsChecked} 目标存在, ${redirectAnchorsOk}/${redirectAnchorsChecked} 锚点命中 DOM`);
