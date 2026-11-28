@@ -141,6 +141,25 @@ function splitHrefAndAnchor(raw: string): { pathPart: string; rawAnchor: string 
   };
 }
 
+const DIRECTORY_PROJECT_MATCHERS: Array<{ pattern: RegExp; project: string }> = [
+  { pattern: /^project-sekaitree/i, project: 'Project-SEKAITREE' },
+  { pattern: /^project-nova/i, project: 'Project-NOVA' },
+  { pattern: /^西大井宇宙/, project: '西大井宇宙' },
+  { pattern: /^永田町物语/, project: '永田町物语' },
+  { pattern: /^学园都市计划/, project: '学园都市计划' },
+  { pattern: /^衍生与平行分支/, project: '衍生与平行分支' },
+];
+
+function directoryUrlFromAnchor(baseUrl: string, incomingAnchor: string): string {
+  if (!incomingAnchor) return baseUrl;
+  for (const { pattern, project } of DIRECTORY_PROJECT_MATCHERS) {
+    if (pattern.test(incomingAnchor)) {
+      return `${baseUrl}?project=${project}`;
+    }
+  }
+  return baseUrl;
+}
+
 function resolveWikiLookup(
   lookupPath: string,
   incomingAnchor: string,
@@ -158,10 +177,10 @@ function resolveWikiLookup(
     };
   }
 
-  // 2. Wiki root index
+  // 2. Wiki root index (directory page has no README heading IDs; map project anchor to ?project= or drop)
   if (lookupPath === '/wiki') {
     return {
-      href: incomingAnchor ? `/wiki/#${incomingAnchor}` : '/wiki/',
+      href: directoryUrlFromAnchor('/wiki/', incomingAnchor),
       isExternal: false,
       isWiki: true,
     };
@@ -182,8 +201,17 @@ function resolveWikiLookup(
     };
   }
 
-  // 4. Section index or fallback wiki URL
+  // 4. Section directory index (no README heading IDs -> drop anchor / map known project to ?project=)
   const url = canonicalSlugToUrl(candidateSlug);
+  if (SECTION_LABEL_MAP[candidateSlug]) {
+    return {
+      href: directoryUrlFromAnchor(url, incomingAnchor),
+      isExternal: false,
+      isWiki: true,
+    };
+  }
+
+  // 5. Fallback wiki URL
   return {
     href: incomingAnchor ? `${url}#${incomingAnchor}` : url,
     isExternal: false,

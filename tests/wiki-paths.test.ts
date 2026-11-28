@@ -148,5 +148,37 @@ describe('wiki-paths', () => {
     expect(extRes.isExternal).toBe(true);
     expect(extRes.isWiki).toBe(false);
     expect(extRes.href).toBe('https://zh.wikipedia.org/wiki/Test');
+
+    // Section README anchor links must NEVER produce dead `#...` fragments on directory pages;
+    // known project anchors map cleanly to `?project=<项目>` filter queries
+    const gakuenChars = resolveMarkdownHref(
+      '00-企划/学园都市计划.md',
+      '../01-人物/README.md#学园都市计划（123 篇）',
+      graph,
+    );
+    expect(gakuenChars.href).not.toContain('#');
+    expect(gakuenChars.href).toBe('/wiki/characters/?project=学园都市计划');
+    expect(gakuenChars.slug).toBeUndefined();
+
+    const nagatachoInst = resolveMarkdownHref(
+      '00-企划/永田町物语.md',
+      '../03-制度设计/README.md#永田町物语eh-0055',
+      graph,
+    );
+    expect(nagatachoInst.href).not.toContain('#');
+    expect(nagatachoInst.href).toBe('/wiki/institutions/?project=永田町物语');
+
+    // Non-project anchors on section/root directories are dropped cleanly
+    const rootReadme = resolveMarkdownHref('00-企划/西大井宇宙.md', '../README.md#五维百科总览', graph);
+    expect(rootReadme.href).toBe('/wiki/');
+    expect(rootReadme.href).not.toContain('#');
+
+    const unknownSectionAnchor = resolveMarkdownHref(
+      '00-企划/西大井宇宙.md',
+      '../01-人物/README.md#其他索引',
+      graph,
+    );
+    expect(unknownSectionAnchor.href).toBe('/wiki/characters/');
+    expect(unknownSectionAnchor.href).not.toContain('#');
   });
 });

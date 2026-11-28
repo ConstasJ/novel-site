@@ -16,6 +16,7 @@ import { rehypeWikiInfobox } from '../src/plugins/rehype-wiki-infobox';
 import { rehypeWikiHatnote } from '../src/plugins/rehype-wiki-hatnote';
 import { rehypeWikiNavbox } from '../src/plugins/rehype-wiki-navbox';
 import { getWikiGraph } from '../src/lib/wiki-graph';
+import { resolveMarkdownHref } from '../src/lib/wiki-paths';
 
 const CONTENT_DIR = path.resolve(process.cwd(), 'src/content');
 
@@ -311,5 +312,77 @@ describe('markdown-plugins pipeline', () => {
     const accomplice = anchoredRedirects.find((r) => r.fromTitle === '共犯宣言');
     expect(accomplice?.anchor).toBe('新宿站月台惊魂与共犯宣言');
     expect(idsByTargetSlug.get(accomplice!.targetSlug)?.has('新宿站月台惊魂与共犯宣言')).toBe(true);
+
+    // Corpus-wide check across all 401 articles:
+    // 1) Any link resolving to `/wiki/` or a section directory must NEVER carry a `#` fragment
+    // 2) Any link resolving to `/wiki/<article>#<anchor>` must match a real rendered `[id]` on target
+    const sectionDirUrls = new Set([
+      '/wiki/',
+      '/wiki/projects/',
+      '/wiki/characters/',
+      '/wiki/tech/',
+      '/wiki/institutions/',
+      '/wiki/stories/',
+    ]);
+    const deadDirectoryAnchors: Array<{ source: string; raw: string; resolved: string }> = [];
+    const deadArticleAnchors: Array<{ source: string; target: string; anchor: string }> = [];
+
+    for (const article of graph.articlesList) {
+      const absPath = path.join(wikiDir, article.relPath);
+      const rawBody = stripFrontmatter(fs.readFileSync(absPath, 'utf8')).replace(
+        /```[\s\S]*?```/g,
+        '',
+      );
+
+      for (const m of rawBody.matchAll(/(!?)\[[^\]]*\]\(([^)\s]+)\)/g)) {
+        if (m[1] === '!') continue;
+        const rawHref = m[2];
+        const res = resolveMarkdownHref(article.relPath, rawHref, graph);
+        if (!res.isWiki) continue;
+
+        const [pathAndQuery, anchor] = res.href.split('#');
+        const pathOnly = pathAndQuery.split('?')[0];
+
+        if (sectionDirUrls.has(pathOnly)) {
+          if (anchor) {
+            deadDirectoryAnchors.push({
+              source: article.relPath,
+              raw: rawHref,
+              resolved: res.href,
+            });
+          }
+          continue;
+        }
+
+        if (anchor && res.slug) {
+          let targetIds = idsByTargetSlug.get(res.slug);
+          if (!targetIds) {
+            const targetArt = graph.articlesBySlug.get(res.slug);
+            expect(targetArt, `missing target article for ${res.slug}`).toBeDefined();
+            const targetHtml = await renderMarkdown(
+              fs.readFileSync(path.join(wikiDir, targetArt!.relPath), 'utf8'),
+              path.join(wikiDir, targetArt!.relPath),
+            );
+            const targetDoc = parseHtml(targetHtml);
+            targetIds = new Set<string>();
+            for (const el of targetDoc.querySelectorAll('[id]')) {
+              const id = decodeHtmlAttr(el.getAttribute('id'));
+              if (id) targetIds.add(id);
+            }
+            idsByTargetSlug.set(res.slug, targetIds);
+          }
+          if (!targetIds.has(anchor)) {
+            deadArticleAnchors.push({
+              source: article.relPath,
+              target: res.slug,
+              anchor,
+            });
+          }
+        }
+      }
+    }
+
+    expect(deadDirectoryAnchors).toEqual([]);
+    expect(deadArticleAnchors).toEqual([]);
   }, 30000);
 });
