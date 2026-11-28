@@ -1,0 +1,35 @@
+---
+import { getCollection, render, type CollectionEntry } from 'astro:content';
+import MetaLayout from '../../layouts/MetaLayout.astro';
+
+export async function getStaticPaths() {
+  const allMeta = await getCollection('meta');
+
+  return allMeta.map((entry) => {
+    const fileName = entry.filePath ? entry.filePath.split(/[\\/]/).pop()?.replace(/\.md$/, '') : entry.id;
+    const slug = fileName ?? entry.id;
+
+    return {
+      params: { slug },
+      props: { entry },
+    };
+  });
+}
+
+interface Props {
+  entry: CollectionEntry<'meta'>;
+}
+
+const { entry } = Astro.props;
+const { Content, headings } = await render(entry);
+---
+
+<MetaLayout
+  title={entry.data.title}
+  category={entry.data.category}
+  order={entry.data.order}
+  archived={Boolean(entry.data.archived)}
+  headings={headings}
+>
+  <Content />
+</MetaLayout>

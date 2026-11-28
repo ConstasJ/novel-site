@@ -1,0 +1,120 @@
+---
+import BaseLayout from './BaseLayout.astro';
+
+export interface Props {
+  title: string;
+  category: string;
+  order: number;
+  archived?: boolean;
+  headings?: Array<{ depth: number; slug: string; text: string }>;
+}
+
+const {
+  title,
+  category,
+  order: _order,
+  archived = false,
+  headings = [],
+} = Astro.props;
+
+const tocHeadings = headings.filter((h) => h.depth >= 2 && h.depth <= 3);
+---
+
+<BaseLayout
+  title={`${title} - ${category}`}
+  description={`${category}文档：${title}。`}
+  pageType="meta"
+>
+  <main class="w-full flex-1 py-8 px-4 sm:px-6">
+    <div class="mx-auto max-w-[1100px] flex gap-8 items-start">
+      <!-- 居中舒适阅读栏 (760px) -->
+      <article
+        class="w-full max-w-[760px] mx-auto min-w-0"
+        data-pagefind-body
+        data-pagefind-filter="type:企划原典"
+      >
+        <!-- 面包屑 -->
+        <nav class="flex items-center gap-1.5 text-xs text-[var(--text-muted)] mb-6 pb-3 border-b border-[var(--border-subtle)]">
+          <a href="/meta/" class="hover:text-[var(--brand-accent)] transition-colors">企划与随笔</a>
+          <span class="text-[var(--text-faint)]">/</span>
+          <span class="text-[var(--text-primary)] font-medium truncate">{category}</span>
+        </nav>
+
+        <!-- 归档提示条（若 archived: true） -->
+        {archived && (
+          <div class="mb-6 p-4 rounded-lg border border-amber-300 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 text-xs sm:text-sm leading-relaxed flex items-start gap-2.5">
+            <span class="text-base leading-none">ℹ️</span>
+            <div>
+              <strong class="font-semibold block mb-0.5">历史企划归档存真文献</strong>
+              <span>本篇系早期创作企划案历史原件，按原貌存录以反映设定演变轨迹。文中所涉初期构想及旧设称谓均已停用，现行正史口径请以</span>
+              <a href="/wiki/" class="underline font-medium hover:text-amber-700 dark:hover:text-amber-100">世界内正典百科</a>
+              <span>为准。</span>
+            </div>
+          </div>
+        )}
+
+        <!-- 页面主头 -->
+        <header class="mb-8 pb-4 border-b border-[var(--border-subtle)]">
+          <div class="inline-flex items-center gap-2 mb-2">
+            <span class="text-xs px-2 py-0.5 rounded font-medium bg-[var(--bg-subtle)] text-[var(--text-muted)] border border-[var(--border-subtle)]">
+              {category}
+            </span>
+            {archived && (
+              <span class="text-xs px-1.5 py-0.2 rounded font-medium bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300">
+                历史归档
+              </span>
+            )}
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
+            {title}
+          </h1>
+        </header>
+
+        <!-- 移动端可折叠目录 -->
+        {tocHeadings.length > 0 && (
+          <details class="lg:hidden mb-6 p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-xs">
+            <summary class="font-medium cursor-pointer text-[var(--text-muted)] select-none">
+              本页目录（共 {tocHeadings.length} 节）
+            </summary>
+            <ul class="mt-2 space-y-1.5 pl-2 pt-1 border-t border-[var(--border-subtle)]">
+              {tocHeadings.map((h) => (
+                <li class={h.depth === 3 ? 'pl-3 text-[var(--text-muted)]' : 'font-medium text-[var(--text-primary)]'}>
+                  <a href={`#${h.slug}`} class="hover:text-[var(--brand-accent)] transition-colors block truncate">
+                    {h.text}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+
+        <!-- 正文容器（支持 Markdown 插件增强的相对链接与排版） -->
+        <div class="wiki-prose prose max-w-none text-[var(--text-primary)]">
+          <slot />
+        </div>
+      </article>
+
+      <!-- 桌面端吸顶目录 TOC (240px, >=1024px) -->
+      {tocHeadings.length > 0 && (
+        <aside class="hidden lg:block w-[240px] shrink-0 sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto p-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-xs">
+          <div class="font-semibold text-[var(--text-primary)] mb-3 pb-2 border-b border-[var(--border-subtle)]">
+            大纲目录
+          </div>
+          <ul class="space-y-1.5 text-[var(--text-muted)]">
+            {tocHeadings.map((h) => (
+              <li class={h.depth === 3 ? 'pl-3' : 'font-medium text-[var(--text-primary)]'}>
+                <a
+                  href={`#${h.slug}`}
+                  class="hover:text-[var(--brand-accent)] transition-colors block truncate"
+                  title={h.text}
+                >
+                  {h.text}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      )}
+    </div>
+  </main>
+</BaseLayout>

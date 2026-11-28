@@ -1,0 +1,135 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import NovelReaderControls from '../components/NovelReaderControls.vue';
+
+export interface Props {
+  title: string;
+  series: string;
+  arc: string;
+  order: number;
+  subtitle?: string;
+  prevChapter?: { title: string; url: string; order: number } | null;
+  nextChapter?: { title: string; url: string; order: number } | null;
+  tocUrl?: string;
+}
+
+const {
+  title,
+  series,
+  arc,
+  order,
+  subtitle,
+  prevChapter = null,
+  nextChapter = null,
+  tocUrl = '/works/project-nova/interlogue-a/',
+} = Astro.props;
+---
+
+<BaseLayout
+  title={`${title} - ${series} ${arc}`}
+  description={`${series} ${arc} 第 ${order} 话：${title}${subtitle ? `（${subtitle}）` : ''}。`}
+  pageType="novel"
+>
+  <main class="w-full flex-1 py-8 px-4 sm:px-6">
+    <article
+      id="novel-reader-container"
+      class="novel-container mx-auto max-w-[680px] transition-colors"
+      data-pagefind-body
+      data-pagefind-filter="type:作品"
+    >
+      <span class="sr-only" data-pagefind-filter={`project:${series}`}>{series}</span>
+      <!-- 面包屑与顶部导航 -->
+      <nav class="flex items-center justify-between text-xs text-[var(--text-muted)] mb-6 pb-3 border-b border-[var(--border-subtle)]">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <a href="/works/" class="hover:text-[var(--brand-accent)] transition-colors shrink-0">作品阅读</a>
+          <span class="text-[var(--text-faint)]">/</span>
+          <a href={tocUrl} class="hover:text-[var(--brand-accent)] transition-colors truncate">{series} {arc}</a>
+          <span class="text-[var(--text-faint)]">/</span>
+          <span class="text-[var(--text-primary)] font-medium shrink-0">第 {order} 话</span>
+        </div>
+        <a
+          href={tocUrl}
+          class="shrink-0 ml-2 px-2 py-0.5 border rounded text-[var(--text-muted)] border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] transition-colors"
+        >
+          章节目录
+        </a>
+      </nav>
+
+      <!-- 阅读器控制栏 -->
+      <div class="mb-8">
+        <NovelReaderControls client:load targetSelector="#novel-reader-container" />
+      </div>
+
+      <!-- 章节主标题 -->
+      <header class="mb-10 text-center">
+        <div class="inline-flex items-center gap-2 mb-2">
+          <span class="text-xs px-2 py-0.5 rounded-full font-medium bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+            {series} · {arc}
+          </span>
+          <span class="text-xs text-[var(--text-muted)]">第 {order} 话</span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)] mb-2">
+          {title}
+        </h1>
+        {subtitle && (
+          <p class="text-sm text-[var(--text-muted)] italic">
+            —— {subtitle}
+          </p>
+        )}
+      </header>
+
+      <!-- 小说正文排版容器 -->
+      <div class="novel-prose prose max-w-none text-[var(--text-primary)]">
+        <slot />
+      </div>
+
+      <!-- 上一话 / 下一话导航条 -->
+      <nav class="mt-16 pt-6 border-t border-[var(--border-subtle)] flex flex-col sm:flex-row items-center justify-between gap-4 text-sm">
+        <div class="w-full sm:w-auto text-left">
+          {prevChapter ? (
+            <a
+              href={prevChapter.url}
+              class="inline-flex items-center gap-1.5 text-[var(--text-muted)] hover:text-[var(--brand-accent)] transition-colors group"
+            >
+              <span class="group-hover:-translate-x-0.5 transition-transform">←</span>
+              <div>
+                <div class="text-[11px] text-[var(--text-faint)]">上一话</div>
+                <div class="font-medium text-xs sm:text-sm text-[var(--text-primary)] group-hover:text-[var(--brand-accent)] truncate max-w-[240px]">
+                  {prevChapter.title}
+                </div>
+              </div>
+            </a>
+          ) : (
+            <div class="text-xs text-[var(--text-faint)]">已是第一话</div>
+          )}
+        </div>
+
+        <a
+          href={tocUrl}
+          class="px-4 py-1.5 text-xs font-medium border rounded-md border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-[var(--text-muted)] transition-colors"
+        >
+          返回章节目录
+        </a>
+
+        <div class="w-full sm:w-auto text-right">
+          {nextChapter ? (
+            <a
+              href={nextChapter.url}
+              class="inline-flex items-center justify-end gap-1.5 text-[var(--text-muted)] hover:text-[var(--brand-accent)] transition-colors group ml-auto"
+            >
+              <div>
+                <div class="text-[11px] text-[var(--text-faint)]">下一话</div>
+                <div class="font-medium text-xs sm:text-sm text-[var(--text-primary)] group-hover:text-[var(--brand-accent)] truncate max-w-[240px]">
+                  {nextChapter.title}
+                </div>
+              </div>
+              <span class="group-hover:translate-x-0.5 transition-transform">→</span>
+            </a>
+          ) : (
+            <div class="text-xs text-[var(--text-faint)]">已是最新一话</div>
+          )}
+        </div>
+      </nav>
+    </article>
+  </main>
+</BaseLayout>

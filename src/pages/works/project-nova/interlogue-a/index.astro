@@ -1,0 +1,72 @@
+---
+import BaseLayout from '../../../../layouts/BaseLayout.astro';
+import { getCollection } from 'astro:content';
+
+const allWorks = await getCollection('works');
+const chapters = allWorks
+  .filter((w) => w.data.series === 'Project-NOVA' && w.data.arc === '间章 A')
+  .sort((a, b) => a.data.order - b.data.order);
+---
+
+<BaseLayout
+  title="Project-NOVA 间章 A 章节目录"
+  description="Project-NOVA 间章 A（全 6 话）章节目录与在线阅读导航。"
+  pageType="novel"
+>
+  <main class="w-full flex-1 py-8 px-4 sm:px-6">
+    <div class="mx-auto max-w-[760px]">
+      <!-- 目录头 -->
+      <header class="mb-8 pb-4 border-b border-[var(--border-subtle)]">
+        <nav class="flex items-center gap-1.5 text-xs text-[var(--text-muted)] mb-3">
+          <a href="/works/" class="hover:text-[var(--brand-accent)] transition-colors">作品阅读</a>
+          <span class="text-[var(--text-faint)]">/</span>
+          <span class="text-[var(--text-primary)] font-medium">Project-NOVA</span>
+        </nav>
+        <div class="inline-flex items-center gap-2 mb-2">
+          <span class="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+            Project-NOVA
+          </span>
+          <span class="text-xs text-[var(--text-muted)]">全 6 话</span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)] mb-3">
+          间章 A：现代日本与多法则过渡
+        </h1>
+        <p class="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
+          作为连接西大井宇宙（校园生活）与永田町（政经改革世界线）、学园都市计划（多法则复合世界）的核心过渡剧情。按照作者原始构思顺序，特别收录《间章·If线：众议院虚拟答辩》。
+        </p>
+      </header>
+
+      <!-- 章节列表 -->
+      <div class="space-y-3">
+        {chapters.map((ch) => {
+          const slug = ch.filePath ? ch.filePath.split(/[\\/]/).pop()?.replace(/\.md$/, '') : ch.id;
+          return (
+            <a
+              href={`/works/project-nova/interlogue-a/${slug}/`}
+              class="p-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--brand-accent)] transition-all flex items-center justify-between gap-4 group"
+            >
+              <div class="flex items-center gap-3.5 min-w-0">
+                <span class="flex items-center justify-center w-7 h-7 rounded-full bg-[var(--bg-page)] border border-[var(--border-subtle)] text-xs font-mono font-bold text-[var(--brand-accent)] shrink-0">
+                  {ch.data.order}
+                </span>
+                <div class="min-w-0">
+                  <div class="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--brand-accent)] transition-colors truncate">
+                    {ch.data.title}
+                  </div>
+                  {ch.data.subtitle && (
+                    <div class="text-xs text-[var(--text-muted)] truncate">
+                      {ch.data.subtitle}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <span class="text-xs text-[var(--text-faint)] group-hover:text-[var(--brand-accent)] shrink-0">
+                开始阅读 →
+              </span>
+            </a>
+          );
+        })}
+      </div>
+    </div>
+  </main>
+</BaseLayout>

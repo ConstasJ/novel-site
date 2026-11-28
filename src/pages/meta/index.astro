@@ -1,0 +1,65 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { getCollection } from 'astro:content';
+
+const allMeta = await getCollection('meta');
+const metaDocs = allMeta.sort((a, b) => a.data.order - b.data.order);
+---
+
+<BaseLayout
+  title="企划与随笔"
+  description="Project-SEKAITREE 创作宇宙原初企划案、初版企划案归档与作者创作访谈随笔。"
+  pageType="meta"
+>
+  <main class="w-full flex-1 py-8 px-4 sm:px-6">
+    <div class="mx-auto max-w-[840px]">
+      <header class="mb-8 pb-4 border-b border-[var(--border-subtle)]">
+        <h1 class="text-3xl font-bold tracking-tight text-[var(--text-primary)] mb-2">
+          企划与随笔
+        </h1>
+        <p class="text-sm text-[var(--text-muted)]">
+          收录 Project-SEKAITREE 的创作原典、企划方案演进历程与作者谈。
+        </p>
+      </header>
+
+      <div class="space-y-4">
+        {metaDocs.map((doc) => {
+          const fileName = doc.filePath ? doc.filePath.split(/[\\/]/).pop()?.replace(/\.md$/, '') : doc.id;
+          const slug = fileName ?? doc.id;
+          const isArchived = Boolean(doc.data.archived);
+
+          return (
+            <a
+              href={`/meta/${slug}/`}
+              class="block p-5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--brand-accent)] transition-all group"
+            >
+              <div class="flex items-center justify-between gap-3 mb-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-xs px-2 py-0.5 rounded font-medium bg-[var(--bg-page)] text-[var(--text-muted)] border border-[var(--border-subtle)]">
+                    {doc.data.category}
+                  </span>
+                  {isArchived && (
+                    <span class="text-xs px-2 py-0.5 rounded font-medium bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300">
+                      历史归档
+                    </span>
+                  )}
+                </div>
+                <span class="text-xs text-[var(--text-faint)] group-hover:text-[var(--brand-accent)] transition-colors">
+                  阅读全文 →
+                </span>
+              </div>
+              <h2 class="text-lg font-bold text-[var(--text-primary)] group-hover:text-[var(--brand-accent)] transition-colors mb-1.5">
+                {doc.data.title}
+              </h2>
+              <p class="text-xs text-[var(--text-muted)]">
+                {slug === 'watanabe-proposal' && '《渡边君的青空》原初构思完整企划案（含三阶段路线、核心主题与男女主人设详解）。'}
+                {slug === 'watanabe-proposal-old' && '《渡边君的青空》初版企划案历史存档（按旧貌存真归档）。'}
+                {slug === 'author-talk' && '作者创作随笔与闲谈（世界观构建、创作理念与感想）。'}
+              </p>
+            </a>
+          );
+        })}
+      </div>
+    </div>
+  </main>
+</BaseLayout>

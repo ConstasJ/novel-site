@@ -1,0 +1,72 @@
+---
+import { getCollection, render, type CollectionEntry } from 'astro:content';
+import NovelLayout from '../../../../layouts/NovelLayout.astro';
+
+export async function getStaticPaths() {
+  const allWorks = await getCollection('works');
+  // 过滤间章 A 的 6 篇
+  const chapters = allWorks
+    .filter((w) => w.data.series === 'Project-NOVA' && w.data.arc === '间章 A')
+    .sort((a, b) => a.data.order - b.data.order);
+
+  return chapters.map((entry, index) => {
+    // 提取纯文件名作为 slug
+    const fileName = entry.filePath ? entry.filePath.split(/[\\/]/).pop()?.replace(/\.md$/, '') : entry.id;
+    const slug = fileName ?? entry.id;
+
+    const prev = index > 0 ? chapters[index - 1] : null;
+    const next = index < chapters.length - 1 ? chapters[index + 1] : null;
+
+    const getChapterSlug = (item: CollectionEntry<'works'>) => {
+      return item.filePath ? item.filePath.split(/[\\/]/).pop()?.replace(/\.md$/, '') : item.id;
+    };
+
+    const prevChapter = prev
+      ? {
+          title: prev.data.title,
+          url: `/works/project-nova/interlogue-a/${getChapterSlug(prev)}/`,
+          order: prev.data.order,
+        }
+      : null;
+
+    const nextChapter = next
+      ? {
+          title: next.data.title,
+          url: `/works/project-nova/interlogue-a/${getChapterSlug(next)}/`,
+          order: next.data.order,
+        }
+      : null;
+
+    return {
+      params: { slug },
+      props: {
+        entry,
+        prevChapter,
+        nextChapter,
+      },
+    };
+  });
+}
+
+interface Props {
+  entry: CollectionEntry<'works'>;
+  prevChapter: { title: string; url: string; order: number } | null;
+  nextChapter: { title: string; url: string; order: number } | null;
+}
+
+const { entry, prevChapter, nextChapter } = Astro.props;
+const { Content } = await render(entry);
+---
+
+<NovelLayout
+  title={entry.data.title}
+  series={entry.data.series}
+  arc={entry.data.arc}
+  order={entry.data.order}
+  subtitle={entry.data.subtitle}
+  prevChapter={prevChapter}
+  nextChapter={nextChapter}
+  tocUrl="/works/project-nova/interlogue-a/"
+>
+  <Content />
+</NovelLayout>

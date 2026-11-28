@@ -422,3 +422,75 @@ h5:hover .heading-anchor,
   overflow-y: hidden;
   padding: 0.5rem 0;
 }
+
+/* 7. 轻小说沉浸阅读器排版系统 */
+.novel-container {
+  padding: 1.25rem 1.5rem;
+  border-radius: 0.75rem;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* 7.1 纸色与主题切换 */
+[data-reader-theme="light"] #novel-reader-container,
+[data-reader-theme="light"].novel-container {
+  background-color: #FFFFFF;
+  color: #0F172A;
+}
+
+[data-reader-theme="sepia"] #novel-reader-container,
+[data-reader-theme="sepia"].novel-container {
+  background-color: #F6F1E7;
+  color: #2C2621;
+}
+
+[data-reader-theme="dark"] #novel-reader-container,
+[data-reader-theme="dark"].novel-container {
+  background-color: #181614;
+  color: #D5CEBE;
+}
+
+/* 7.2 字号大小切换 */
+[data-reader-size="sm"] .novel-prose {
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+[data-reader-size="md"] .novel-prose {
+  font-size: 17px;
+  line-height: 1.85;
+}
+
+[data-reader-size="lg"] .novel-prose {
+  font-size: 19px;
+  line-height: 1.9;
+}
+
+/* 7.3 字体切换 */
+[data-reader-font="sans"] .novel-prose {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+
+[data-reader-font="serif"] .novel-prose {
+  font-family: "Noto Serif SC", "Songti SC", "SimSun", "STSong", serif;
+}
+
+/* 7.4 首行缩进切换 */
+[data-reader-indent="on"] .novel-prose p {
+  text-indent: 2em;
+}
+
+[data-reader-indent="off"] .novel-prose p {
+  text-indent: 0;
+}
+
+/* 7.5 小说正文通用段落间距与标题微调 */
+.novel-prose p {
+  margin-top: 0;
+  margin-bottom: 1.25rem;
+  letter-spacing: 0.02em;
+}
+
+.novel-prose h1:first-child {
+  display: none;
+}
+
