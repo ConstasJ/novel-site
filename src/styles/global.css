@@ -1,0 +1,233 @@
+@import "tailwindcss";
+@import "@tailwindcss/typography";
+@import "katex/dist/katex.min.css";
+
+@layer base {
+  :root {
+    --bg-page: #FFFFFF;
+    --bg-subtle: #F8FAFC;
+    --border-subtle: #E2E8F0;
+    --border-strong: #CBD5E1;
+    --text-primary: #0F172A;
+    --text-muted: #475569;
+    --text-faint: #94A3B8;
+    --brand-accent: #0284C7;
+    --brand-accent-hover: #0369A1;
+
+    /* 小说暖纸护眼主题变量 */
+    --novel-bg-warm: #F6F1E7;
+    --novel-text-warm: #2C2621;
+    --novel-border-warm: #E4D8C5;
+  }
+
+  html.dark {
+    --bg-page: #0F1419;
+    --bg-subtle: #161D26;
+    --border-subtle: #273240;
+    --border-strong: #3E4C5E;
+    --text-primary: #E6EDF3;
+    --text-muted: #94A3B8;
+    --text-faint: #64748B;
+    --brand-accent: #38BDF8;
+    --brand-accent-hover: #7DD3FC;
+
+    --novel-bg-warm: #181614;
+    --novel-text-warm: #D5CEBE;
+    --novel-border-warm: #322E29;
+  }
+
+  body {
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+    line-height: 1.75;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/* 6 个低饱和企划徽章类 */
+.badge-sekaitree {
+  background-color: #ECFDF5;
+  color: #065F46;
+  border: 1px solid #A7F3D0;
+}
+html.dark .badge-sekaitree {
+  background-color: #064E3B33;
+  color: #6EE7B7;
+  border-color: #04785788;
+}
+
+.badge-nishiooi {
+  background-color: #F0F9FF;
+  color: #075985;
+  border: 1px solid #BAE6FD;
+}
+html.dark .badge-nishiooi {
+  background-color: #0C4A6E33;
+  color: #7DD3FC;
+  border-color: #0369A188;
+}
+
+.badge-nagatacho {
+  background-color: #EEF2FF;
+  color: #3730A3;
+  border: 1px solid #C7D2FE;
+}
+html.dark .badge-nagatacho {
+  background-color: #312E8133;
+  color: #A5B4FC;
+  border-color: #4338CA88;
+}
+
+.badge-gakuen {
+  background-color: #F5F3FF;
+  color: #5B21B6;
+  border: 1px solid #DDD6FE;
+}
+html.dark .badge-gakuen {
+  background-color: #4C1D9533;
+  color: #C4B5FD;
+  border-color: #6D28D988;
+}
+
+.badge-nova {
+  background-color: #FFFBEB;
+  color: #92400E;
+  border: 1px solid #FDE68A;
+}
+html.dark .badge-nova {
+  background-color: #78350F33;
+  color: #FCD34D;
+  border-color: #B4530988;
+}
+
+.badge-parallel {
+  background-color: #F4F4F5;
+  color: #3F3F46;
+  border: 1px solid #E4E4E7;
+}
+html.dark .badge-parallel {
+  background-color: #27272A55;
+  color: #D4D4D8;
+  border-color: #52525B88;
+}
+
+/* 维基专用视觉组件 */
+/* 1. Infobox: 桌面 >=1024px 宽 290px 右浮，<1024px 全宽 */
+.wiki-infobox {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-subtle);
+  border-radius: 0.375rem;
+  padding: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+@media (min-width: 1024px) {
+  .wiki-infobox {
+    float: right;
+    clear: right;
+    width: 290px;
+    margin-left: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+}
+
+.wiki-infobox table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.wiki-infobox th,
+.wiki-infobox td {
+  padding: 0.375rem 0.5rem;
+  border-bottom: 1px solid var(--border-subtle);
+  vertical-align: top;
+}
+
+.wiki-infobox th {
+  width: 32%;
+  color: var(--text-muted);
+  font-weight: 600;
+  text-align: left;
+  background-color: transparent;
+}
+
+/* 2. Hatnote 帽注 */
+.wiki-hatnote {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  font-style: italic;
+  padding: 0.375rem 0.75rem;
+  margin-top: 0.75rem;
+  margin-bottom: 1rem;
+  border-left: 3px solid var(--brand-accent);
+  background-color: var(--bg-subtle);
+  border-radius: 0 0.25rem 0.25rem 0;
+}
+
+.wiki-hatnote a {
+  color: var(--brand-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* 3. Navbox 底部导航框 */
+.wiki-navbox {
+  margin-top: 2.5rem;
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-subtle);
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+  overflow: hidden;
+}
+
+.wiki-navbox summary {
+  padding: 0.5rem 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  background-color: var(--border-subtle);
+  user-select: none;
+}
+
+.wiki-navbox-content {
+  padding: 0.75rem;
+}
+
+/* 4. Table 响应式外壳 */
+.wiki-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 1rem;
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.375rem;
+}
+
+.wiki-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.wiki-table-wrap th,
+.wiki-table-wrap td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+}
+
+.wiki-table-wrap th {
+  background-color: var(--bg-subtle);
+  font-weight: 600;
+}
+
+/* 5. 外链指示 */
+.ext-link::after {
+  content: " ↗";
+  font-size: 0.75em;
+  opacity: 0.7;
+}
