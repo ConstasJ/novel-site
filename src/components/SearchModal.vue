@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue';
-import { matchAliases, type AliasIndexPayload, type PreviewItemLike } from '../lib/search-aliases';
+import {
+  matchAliases,
+  filterAliasHits,
+  escapeHtml,
+  type AliasIndexPayload,
+  type PreviewItemLike,
+} from '../lib/search-aliases';
 
 interface PagefindSearchResult {
   id: string;
@@ -75,15 +81,6 @@ const PROJECT_OPTIONS = [
   { value: '衍生与平行分支', label: '衍生分支' },
 ];
 
-// 板块到类型的映射
-const SECTION_TO_TYPE: Record<string, string> = {
-  '00-企划': '企划',
-  '01-人物': '人物',
-  '02-技术': '技术',
-  '03-制度设计': '制度设计',
-  '04-情节故事': '情节故事',
-};
-
 async function loadArtifacts(): Promise<void> {
   if (aliasIndexCache && previewsCache) return;
   try {
@@ -139,27 +136,23 @@ async function executeSearch() {
   isSearching.value = true;
 
   // 1. 尝试别名匹配置顶
-  const aliasHits = matchAliases(query, aliasIndexCache, previewsCache);
+  const rawAliasHits = matchAliases(query, aliasIndexCache, previewsCache);
+  const aliasHits = filterAliasHits(rawAliasHits, {
+    type: selectedType.value,
+    project: selectedProject.value,
+  });
   const aliasResults: LoadedResultItem[] = [];
   const seenUrls = new Set<string>();
 
   for (const hit of aliasHits) {
-    const itemType = SECTION_TO_TYPE[hit.section] || hit.section;
-    // 检查 Facet 筛选
-    if (selectedType.value !== 'all' && itemType !== selectedType.value) {
-      continue;
-    }
-    if (selectedProject.value !== 'all' && !hit.projects.includes(selectedProject.value)) {
-      continue;
-    }
-
     seenUrls.add(hit.url);
+    const escapedAlias = escapeHtml(hit.matchedAlias);
     aliasResults.push({
       id: hit.slug,
       url: hit.url,
       title: hit.title,
-      excerpt: `（别名命中：<mark class="font-semibold">${hit.matchedAlias}</mark>）`,
-      type: itemType,
+      excerpt: `（别名命中：<mark class="font-semibold">${escapedAlias}</mark>）`,
+      type: hit.type,
       projects: hit.projects,
       isAliasHit: true,
       matchedAlias: hit.matchedAlias,

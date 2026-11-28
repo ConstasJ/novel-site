@@ -1,10 +1,15 @@
+export interface AliasPayloadItem {
+  raw: string;
+  slugs: string[];
+}
+
 export interface AliasIndexPayload {
-  aliases: Record<string, string[]>;
+  aliases: Record<string, string[] | AliasPayloadItem>;
 }
 
 export interface PreviewItemLike {
   t: string;
-  s: string;
+  s: string; // 'projects' | 'characters' | 'tech' | 'institutions' | 'stories'
   p: string[];
   l: string;
   st?: 1;
@@ -16,8 +21,35 @@ export interface MatchedAliasResult {
   url: string;
   matchedAlias: string;
   section: string;
+  type: string;
   projects: string[];
   isStub?: boolean;
+}
+
+export const SECTION_SLUG_TO_TYPE: Record<string, string> = {
+  projects: '企划',
+  characters: '人物',
+  tech: '技术',
+  institutions: '制度设计',
+  stories: '情节故事',
+  // 兼顾历史中文板块标识兜底
+  '00-企划': '企划',
+  '01-人物': '人物',
+  '02-技术': '技术',
+  '03-制度设计': '制度设计',
+  '04-情节故事': '情节故事',
+};
+
+/**
+ * 转义 HTML 特殊字符，防止 XSS
+ */
+export function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
 }
 
 /**
@@ -38,22 +70,27 @@ export function matchAliases(
   const query = rawQuery.trim().toLowerCase();
   if (!query) return [];
 
-  const exactMatches: Array<{ alias: string; slug: string }> = [];
-  const prefixMatches: Array<{ alias: string; slug: string }> = [];
-  const substringMatches: Array<{ alias: string; slug: string }> = [];
+  const exactMatches: Array<{ rawAlias: string; slug: string }> = [];
+  const prefixMatches: Array<{ rawAlias: string; slug: string }> = [];
+  const substringMatches: Array<{ rawAlias: string; slug: string }> = [];
 
-  for (const [aliasLower, slugs] of Object.entries(aliasIndex.aliases)) {
-    if (aliasLower === query) {
+  for (const [keyLower, val] of Object.entries(aliasIndex.aliases)) {
+    const rawAlias = typeof val === 'object' && val !== null && 'raw' in val ? (val as AliasPayloadItem).raw : keyLower;
+    const slugs = typeof val === 'object' && val !== null && 'slugs' in val ? (val as AliasPayloadItem).slugs : (val as string[]);
+
+    if (!Array.isArray(slugs)) continue;
+
+    if (keyLower === query) {
       for (const slug of slugs) {
-        exactMatches.push({ alias: aliasLower, slug });
+        exactMatches.push({ rawAlias, slug });
       }
-    } else if (aliasLower.startsWith(query)) {
+    } else if (keyLower.startsWith(query)) {
       for (const slug of slugs) {
-        prefixMatches.push({ alias: aliasLower, slug });
+        prefixMatches.push({ rawAlias, slug });
       }
-    } else if (aliasLower.includes(query)) {
+    } else if (keyLower.includes(query)) {
       for (const slug of slugs) {
-        substringMatches.push({ alias: aliasLower, slug });
+        substringMatches.push({ rawAlias, slug });
       }
     }
   }
@@ -62,18 +99,21 @@ export function matchAliases(
   const seenSlugs = new Set<string>();
   const results: MatchedAliasResult[] = [];
 
-  const addCandidate = (item: { alias: string; slug: string }) => {
+  const addCandidate = (item: { rawAlias: string; slug: string }) => {
     if (seenSlugs.has(item.slug)) return;
     const preview = previews[item.slug];
     if (!preview) return;
 
     seenSlugs.add(item.slug);
+    const itemType = SECTION_SLUG_TO_TYPE[preview.s] || preview.s;
+
     results.push({
       slug: item.slug,
       title: preview.t,
       url: `/wiki/${item.slug}/`,
-      matchedAlias: item.alias,
+      matchedAlias: item.rawAlias,
       section: preview.s,
+      type: itemType,
       projects: preview.p || [],
       isStub: Boolean(preview.st),
     });
@@ -84,4 +124,22 @@ export function matchAliases(
   for (const m of substringMatches) addCandidate(m);
 
   return results;
+}
+
+/**
+ * 根据类型与企划条件过滤别名命中项
+ */
+export function filterAliasHits(
+  hits: MatchedAliasResult[],
+  filters: { type?: string; project?: string }
+): MatchedAliasResult[] {
+  return hits.filter((hit) => {
+    if (filters.type && filters.type !== 'all' && hit.type !== filters.type) {
+      return false;
+    }
+    if (filters.project && filters.project !== 'all' && !hit.projects.includes(filters.project)) {
+      return false;
+    }
+    return true;
+  });
 }

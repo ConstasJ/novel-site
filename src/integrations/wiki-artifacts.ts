@@ -15,17 +15,27 @@ function writeJsonIfChanged(filePath: string, payload: unknown): void {
   fs.writeFileSync(filePath, nextContent, 'utf8');
 }
 
-function buildAliasesPayload(graph: ReturnType<typeof getWikiGraph>): { aliases: Record<string, string[]> } {
-  const aliasesRecord: Record<string, string[]> = {};
+export interface AliasPayloadItem {
+  raw: string;
+  slugs: string[];
+}
+
+export function buildAliasesPayload(graph: ReturnType<typeof getWikiGraph>): { aliases: Record<string, AliasPayloadItem> } {
+  const aliasesRecord: Record<string, AliasPayloadItem> = {};
 
   const recordAlias = (alias: string, slug: string) => {
-    const key = alias.trim().toLowerCase();
-    if (!key) return;
+    const raw = alias.trim();
+    if (!raw) return;
+    const key = raw.toLowerCase();
+
     if (!aliasesRecord[key]) {
-      aliasesRecord[key] = [];
+      aliasesRecord[key] = {
+        raw,
+        slugs: [],
+      };
     }
-    if (!aliasesRecord[key].includes(slug)) {
-      aliasesRecord[key].push(slug);
+    if (!aliasesRecord[key].slugs.includes(slug)) {
+      aliasesRecord[key].slugs.push(slug);
     }
   };
 
