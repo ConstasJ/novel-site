@@ -1,0 +1,71 @@
+---
+import PortalLayout from '../../layouts/PortalLayout.astro';
+import WikiFilterDirectory from '../../components/WikiFilterDirectory.vue';
+import { getWikiGraph } from '../../lib/wiki-graph';
+import { SECTION_LABEL_MAP, SECTION_ORDER } from '../../lib/wiki-paths';
+
+const graph = getWikiGraph();
+const items = graph.articlesList.map((art) => ({
+  slug: art.slug,
+  title: art.title,
+  url: art.url,
+  section: art.section,
+  type: art.type,
+  projects: art.projects,
+  navbox: art.navbox,
+  isStub: art.isStub,
+  aliases: art.aliases,
+}));
+
+const sectionTabs = SECTION_ORDER.map((sec) => ({
+  slug: sec,
+  code: SECTION_LABEL_MAP[sec].code,
+  label: SECTION_LABEL_MAP[sec].label,
+  count: graph.articlesList.filter((a) => a.section === sec).length,
+  url: `/wiki/${sec}/`,
+}));
+---
+
+<PortalLayout
+  title="百科总览大厅"
+  description="按板块、企划、主题圈与别名多维检索全部 401 篇 Project-SEKAITREE 正史词条。"
+>
+  <header class="mb-6 space-y-3">
+    <nav aria-label="面包屑" class="text-xs text-[var(--text-muted)]">
+      <a href="/" class="hover:text-[var(--brand-accent)]">首页</a>
+      <span class="mx-1.5">/</span>
+      <span class="text-[var(--text-primary)]">百科总览</span>
+    </nav>
+
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
+          百科总览大厅
+        </h1>
+        <p class="mt-1 text-sm text-[var(--text-muted)]">
+          收录 {graph.articlesList.length} 篇正史词条、{graph.redirects.length} 篇别名重定向与 {graph.navboxGroups.size} 个主题圈。
+        </p>
+      </div>
+    </div>
+
+    <!-- Section quick navigation -->
+    <div class="flex flex-wrap gap-2 pt-1">
+      <a
+        href="/wiki/"
+        class="rounded-md border border-[var(--brand-accent)] bg-[var(--brand-accent)]/10 px-3 py-1.5 text-xs font-semibold text-[var(--brand-accent)]"
+      >
+        全部（{graph.articlesList.length}）
+      </a>
+      {sectionTabs.map((tab) => (
+        <a
+          href={tab.url}
+          class="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+        >
+          {tab.code} · {tab.label}（{tab.count}）
+        </a>
+      ))}
+    </div>
+  </header>
+
+  <WikiFilterDirectory client:load items={items} showSectionFilter={true} />
+</PortalLayout>

@@ -1,0 +1,251 @@
+---
+import { getCollection } from 'astro:content';
+import PortalLayout from '../layouts/PortalLayout.astro';
+import { getWikiGraph } from '../lib/wiki-graph';
+import { SECTION_LABEL_MAP, SECTION_ORDER } from '../lib/wiki-paths';
+import { UNIVERSE_COORDINATE_CARDS } from '../lib/project-badges';
+
+const graph = getWikiGraph();
+const totalArticles = graph.articlesList.length;
+const totalRedirects = graph.redirects.length;
+const totalNavboxes = graph.navboxGroups.size;
+
+const sectionStats = SECTION_ORDER.map((secSlug) => {
+  const list = graph.articlesList.filter((a) => a.section === secSlug);
+  const stubCount = list.filter((a) => a.isStub).length;
+  const meta = SECTION_LABEL_MAP[secSlug];
+  return {
+    slug: secSlug,
+    code: meta.code,
+    label: meta.label,
+    desc: meta.desc,
+    count: list.length,
+    stubCount,
+    url: `/wiki/${secSlug}/`,
+  };
+});
+
+const worksEntries = (await getCollection('works')).sort(
+  (a, b) => a.data.order - b.data.order,
+);
+const metaEntries = (await getCollection('meta')).sort(
+  (a, b) => a.data.order - b.data.order,
+);
+
+function getWorkSlug(id: string): string {
+  const cleaned = id.replace(/\.md$/i, '');
+  const parts = cleaned.split('/');
+  return parts[parts.length - 1] ?? cleaned;
+}
+
+function getMetaSlug(id: string): string {
+  return id.replace(/\.md$/i, '');
+}
+---
+
+<PortalLayout
+  title="Project-SEKAITREE 百科"
+  description="Project-SEKAITREE 创作宇宙正史百科门户与轻小说双栖阅读站，收录 401 篇正史词条、616 篇重定向别名与 Project-NOVA 间章正文。"
+>
+  <!-- 1. Hero + Large Search Trigger -->
+  <section class="mx-auto max-w-3xl text-center pt-2 pb-10 sm:pt-4 sm:pb-12">
+    <p
+      class="inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-1 text-xs font-medium text-[var(--text-muted)]"
+    >
+      <span>正史词条 {totalArticles}</span>
+      <span aria-hidden="true">·</span>
+      <span>别名重定向 {totalRedirects}</span>
+      <span aria-hidden="true">·</span>
+      <span>主题圈 {totalNavboxes}</span>
+    </p>
+
+    <h1 class="mt-4 text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text-primary)]">
+      Project-SEKAITREE 百科
+    </h1>
+    <p class="mt-3 text-sm sm:text-base text-[var(--text-muted)] leading-relaxed">
+      面向读者的五维原子化创作宇宙正史资料库与轻小说阅读站——串联西大井宇宙、永田町物语、学园都市计划与 Project-NOVA。
+    </p>
+
+    <div class="mt-6">
+      <button
+        type="button"
+        data-open-search
+        class="mx-auto flex w-full max-w-xl items-center justify-between gap-3 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-page)] px-4 py-3 text-left text-sm text-[var(--text-muted)] shadow-xs transition-colors hover:border-[var(--brand-accent)] hover:text-[var(--text-primary)] cursor-pointer"
+      >
+        <span class="flex items-center gap-2.5 min-w-0">
+          <svg class="h-4 w-4 shrink-0 text-[var(--brand-accent)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" stroke-linecap="round" />
+          </svg>
+          <span class="truncate">搜索人名、制度、代号或别名（如 EH-0001、堀江由贵）…</span>
+        </span>
+        <kbd class="hidden sm:inline-flex shrink-0 items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-mono text-[var(--text-faint)]">
+          ⌘K
+        </kbd>
+      </button>
+    </div>
+  </section>
+
+  <!-- 2. Universe Coordinate Cards (4 cards) -->
+  <section class="mb-12" aria-labelledby="universe-coords-heading">
+    <div class="mb-4 flex items-baseline justify-between">
+      <h2 id="universe-coords-heading" class="text-lg font-bold text-[var(--text-primary)]">
+        宇宙坐标
+      </h2>
+      <a href="/wiki/" class="text-xs font-medium text-[var(--brand-accent)] hover:underline">
+        浏览全部 {totalArticles} 篇词条 →
+      </a>
+    </div>
+
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {UNIVERSE_COORDINATE_CARDS.map((card) => (
+        <article class="flex flex-col justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] p-4 transition-colors hover:border-[var(--border-strong)]">
+          <div>
+            <span class:list={['inline-block rounded px-2 py-0.5 text-[11px] font-medium', card.badgeClass]}>
+              {card.code}
+            </span>
+            <h3 class="mt-2.5 text-base font-bold text-[var(--text-primary)]">
+              <a href={card.articleUrl} class="hover:text-[var(--brand-accent)] transition-colors">
+                {card.name}
+              </a>
+            </h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
+              {card.tagline}
+            </p>
+          </div>
+          <div class="mt-4 flex items-center gap-3 border-t border-[var(--border-subtle)] pt-3 text-xs font-medium">
+            <a href={card.articleUrl} class="text-[var(--brand-accent)] hover:underline">
+              企划主词条
+            </a>
+            <span class="text-[var(--border-strong)]" aria-hidden="true">|</span>
+            <a href={card.filterUrl} class="text-[var(--text-muted)] hover:text-[var(--brand-accent)]">
+              筛选相关词条
+            </a>
+          </div>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <!-- 3. Five Encyclopedia Sections (5 compact stat cards) -->
+  <section class="mb-12" aria-labelledby="wiki-sections-heading">
+    <div class="mb-4 flex items-baseline justify-between">
+      <h2 id="wiki-sections-heading" class="text-lg font-bold text-[var(--text-primary)]">
+        五大百科板块
+      </h2>
+      <a href="/wiki/" class="text-xs font-medium text-[var(--brand-accent)] hover:underline">
+        进入多维筛选大厅 →
+      </a>
+    </div>
+
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      {sectionStats.map((sec) => (
+        <a
+          href={sec.url}
+          class="group flex flex-col justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/50 p-4 transition-colors hover:border-[var(--brand-accent)] hover:bg-[var(--bg-page)]"
+        >
+          <div>
+            <div class="flex items-center justify-between text-xs text-[var(--text-faint)] font-mono">
+              <span>{sec.code}</span>
+              <span class="font-sans font-semibold text-[var(--brand-accent)]">{sec.count} 篇</span>
+            </div>
+            <h3 class="mt-1.5 text-base font-bold text-[var(--text-primary)] group-hover:text-[var(--brand-accent)] transition-colors">
+              {sec.label}
+            </h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
+              {sec.desc}
+            </p>
+          </div>
+          <p class="mt-3 text-[11px] text-[var(--text-faint)]">
+            正文 {sec.count - sec.stubCount} · 小作品 {sec.stubCount}
+          </p>
+        </a>
+      ))}
+    </div>
+  </section>
+
+  <!-- 4. Direct Access: Works & Meta -->
+  <section class="grid gap-6 lg:grid-cols-2" aria-labelledby="direct-access-heading">
+    <h2 id="direct-access-heading" class="sr-only">作品与企划直达</h2>
+
+    <!-- Project-NOVA 间章 A -->
+    <div class="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] p-5">
+      <div class="flex items-baseline justify-between gap-2">
+        <div>
+          <span class="inline-block rounded px-2 py-0.5 text-[11px] font-medium badge-nova">
+            作品阅读
+          </span>
+          <h3 class="mt-2 text-base font-bold text-[var(--text-primary)]">
+            Project-NOVA · 间章 A
+          </h3>
+        </div>
+        <a href="/works/project-nova/interlogue-a/" class="text-xs font-medium text-[var(--brand-accent)] hover:underline shrink-0">
+          章节目录 →
+        </a>
+      </div>
+
+      <ol class="mt-4 divide-y divide-[var(--border-subtle)] text-sm">
+        {worksEntries.map((entry) => {
+          const slug = getWorkSlug(entry.id);
+          return (
+            <li class="py-2 first:pt-0 last:pb-0">
+              <a
+                href={`/works/project-nova/interlogue-a/${slug}/`}
+                class="flex items-baseline justify-between gap-3 group"
+              >
+                <span class="text-[var(--text-primary)] group-hover:text-[var(--brand-accent)] transition-colors">
+                  <span class="mr-2 font-mono text-xs text-[var(--text-faint)]">
+                    {String(entry.data.order).padStart(2, '0')}
+                  </span>
+                  {entry.data.title}
+                </span>
+                {entry.data.subtitle && (
+                  <span class="hidden sm:inline text-xs text-[var(--text-faint)] truncate max-w-[12rem]">
+                    {entry.data.subtitle}
+                  </span>
+                )}
+              </a>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+
+    <!-- Meta: 企划原典与作者闲谈 -->
+    <div class="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-page)] p-5">
+      <div class="flex items-baseline justify-between gap-2">
+        <div>
+          <span class="inline-block rounded px-2 py-0.5 text-[11px] font-medium badge-sekaitree">
+            企划与随笔
+          </span>
+          <h3 class="mt-2 text-base font-bold text-[var(--text-primary)]">
+            原初企划案与作者闲谈
+          </h3>
+        </div>
+        <a href="/meta/" class="text-xs font-medium text-[var(--brand-accent)] hover:underline shrink-0">
+          全部文章 →
+        </a>
+      </div>
+
+      <ul class="mt-4 space-y-3">
+        {metaEntries.map((entry) => {
+          const slug = getMetaSlug(entry.id);
+          return (
+            <li class="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/50 p-3 hover:border-[var(--brand-accent)]/60 transition-colors">
+              <a href={`/meta/${slug}/`} class="block group">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sm font-semibold text-[var(--text-primary)] group-hover:text-[var(--brand-accent)] transition-colors">
+                    {entry.data.title}
+                  </span>
+                  <span class="shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-page)] px-1.5 py-0.5 text-[11px] text-[var(--text-muted)]">
+                    {entry.data.archived ? '历史归档' : entry.data.category}
+                  </span>
+                </div>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  </section>
+</PortalLayout>

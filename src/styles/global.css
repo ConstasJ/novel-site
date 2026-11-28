@@ -1,6 +1,8 @@
 @import "tailwindcss";
-@import "@tailwindcss/typography";
+@plugin "@tailwindcss/typography";
 @import "katex/dist/katex.min.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
@@ -148,11 +150,16 @@ html.dark .badge-parallel {
 }
 
 .wiki-infobox th {
-  width: 32%;
+  width: 34%;
   color: var(--text-muted);
   font-weight: 600;
   text-align: left;
   background-color: transparent;
+}
+
+.wiki-infobox tr:last-child th,
+.wiki-infobox tr:last-child td {
+  border-bottom: none;
 }
 
 /* 2. Hatnote 帽注 */
@@ -168,6 +175,10 @@ html.dark .badge-parallel {
   border-radius: 0 0.25rem 0.25rem 0;
 }
 
+.wiki-hatnote p {
+  margin: 0;
+}
+
 .wiki-hatnote a {
   color: var(--brand-accent);
   text-decoration: underline;
@@ -176,25 +187,72 @@ html.dark .badge-parallel {
 
 /* 3. Navbox 底部导航框 */
 .wiki-navbox {
+  clear: both;
   margin-top: 2.5rem;
   margin-bottom: 1.5rem;
   border: 1px solid var(--border-subtle);
   background-color: var(--bg-subtle);
-  border-radius: 0.375rem;
+  border-radius: 0.5rem;
   font-size: 0.875rem;
   overflow: hidden;
 }
 
-.wiki-navbox summary {
-  padding: 0.5rem 0.75rem;
+.wiki-navbox summary,
+.wiki-navbox-summary {
+  padding: 0.625rem 0.875rem;
   font-weight: 600;
   cursor: pointer;
-  background-color: var(--border-subtle);
+  background-color: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-subtle);
   user-select: none;
+  color: var(--text-primary);
+}
+
+.wiki-navbox:not([open]) summary,
+.wiki-navbox:not([open]) .wiki-navbox-summary {
+  border-bottom: none;
 }
 
 .wiki-navbox-content {
-  padding: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  background-color: var(--bg-page);
+}
+
+.wiki-navbox-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.wiki-navbox-table tr:not(:last-child) th,
+.wiki-navbox-table tr:not(:last-child) td {
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.wiki-navbox-group {
+  width: 9rem;
+  padding: 0.45rem 0.65rem;
+  text-align: right;
+  vertical-align: top;
+  font-weight: 600;
+  color: var(--text-muted);
+  background-color: var(--bg-subtle);
+  white-space: nowrap;
+}
+
+.wiki-navbox-list {
+  padding: 0.45rem 0.75rem;
+  line-height: 1.75;
+  color: var(--text-primary);
+}
+
+.wiki-navbox-list a {
+  color: var(--brand-accent);
+  text-decoration: none;
+}
+
+.wiki-navbox-list a:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 /* 4. Table 响应式外壳 */
@@ -230,4 +288,137 @@ html.dark .badge-parallel {
   content: " ↗";
   font-size: 0.75em;
   opacity: 0.7;
+}
+
+/* 6. 百科正文排版（现代维基质感） */
+.wiki-prose {
+  font-size: 15.5px;
+  line-height: 1.78;
+  color: var(--text-primary);
+}
+
+/* 隐藏正文中重复的第一个 H1（标题由 WikiLayout 顶栏统一渲染） */
+.wiki-prose > h1:first-child {
+  display: none;
+}
+
+.wiki-prose h2 {
+  font-size: 1.35rem;
+  font-weight: 700;
+  margin-top: 2rem;
+  margin-bottom: 0.85rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  scroll-margin-top: 4.5rem;
+}
+
+.wiki-prose h3 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  margin-top: 1.5rem;
+  margin-bottom: 0.6rem;
+  color: var(--text-primary);
+  scroll-margin-top: 4.5rem;
+}
+
+.wiki-prose h4,
+.wiki-prose h5 {
+  font-size: 1rem;
+  font-weight: 600;
+  margin-top: 1.25rem;
+  margin-bottom: 0.45rem;
+  color: var(--text-primary);
+  scroll-margin-top: 4.5rem;
+}
+
+.wiki-prose p {
+  margin-top: 0;
+  margin-bottom: 1rem;
+}
+
+.wiki-prose ul,
+.wiki-prose ol {
+  margin-top: 0.5rem;
+  margin-bottom: 1rem;
+  padding-left: 1.5rem;
+}
+
+.wiki-prose ul {
+  list-style-type: disc;
+}
+
+.wiki-prose ol {
+  list-style-type: decimal;
+}
+
+.wiki-prose li {
+  margin-bottom: 0.3rem;
+}
+
+.wiki-prose a {
+  color: var(--brand-accent);
+  text-decoration: none;
+  text-underline-offset: 2px;
+}
+
+.wiki-prose a:hover {
+  color: var(--brand-accent-hover);
+  text-decoration: underline;
+}
+
+.wiki-prose blockquote {
+  margin: 1rem 0;
+  padding: 0.5rem 1rem;
+  border-left: 3px solid var(--border-strong);
+  background-color: var(--bg-subtle);
+  color: var(--text-muted);
+  border-radius: 0 0.25rem 0.25rem 0;
+}
+
+.wiki-prose hr {
+  border: none;
+  border-top: 1px solid var(--border-subtle);
+  margin: 1.75rem 0;
+}
+
+.wiki-prose code:not(pre code) {
+  font-size: 0.875em;
+  padding: 0.125rem 0.35rem;
+  border-radius: 0.25rem;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.wiki-prose pre {
+  padding: 0.875rem 1rem;
+  border-radius: 0.5rem;
+  overflow-x: auto;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  margin: 1rem 0;
+  font-size: 0.875rem;
+}
+
+.heading-anchor {
+  margin-left: 0.35rem;
+  color: var(--text-faint) !important;
+  font-weight: 400;
+  text-decoration: none !important;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+h2:hover .heading-anchor,
+h3:hover .heading-anchor,
+h4:hover .heading-anchor,
+h5:hover .heading-anchor,
+.heading-anchor:focus {
+  opacity: 1;
+}
+
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.5rem 0;
 }
