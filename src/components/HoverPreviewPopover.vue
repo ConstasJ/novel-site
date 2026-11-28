@@ -128,6 +128,12 @@ function handlePointerEnter(event: Event) {
     clearTimeout(hideTimer);
     hideTimer = null;
   }
+
+  // Already active/pending on the exact same anchor (e.g. pointer moving onto a child <strong>)
+  if (anchor === activeAnchor && (visible.value || showTimer !== null)) {
+    return;
+  }
+
   if (showTimer !== null) {
     clearTimeout(showTimer);
     showTimer = null;
@@ -159,6 +165,10 @@ function handlePointerLeave(event: Event) {
   const target = event.target as Element | null;
   const anchor = target?.closest?.('a[data-wiki-slug]') as HTMLAnchorElement | null;
   if (!anchor || anchor !== activeAnchor) return;
+
+  // Ignore leave events fired on nested children (e.g. <strong> inside <a>) when pointer stays within activeAnchor
+  const related = pe.relatedTarget as Node | null;
+  if (related && activeAnchor.contains(related)) return;
 
   if (showTimer !== null) {
     clearTimeout(showTimer);

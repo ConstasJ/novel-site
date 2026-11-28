@@ -158,6 +158,7 @@ describe('WikiFilterDirectory', () => {
         items: SAMPLE_ITEMS,
       },
     });
+    await wrapper.vm.$nextTick();
 
     // Initialized with project=永田町物语 -> 3 items
     let titles = wrapper

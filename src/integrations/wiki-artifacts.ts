@@ -20,7 +20,9 @@ export interface AliasPayloadItem {
   slugs: string[];
 }
 
-export function buildAliasesPayload(graph: ReturnType<typeof getWikiGraph>): { aliases: Record<string, AliasPayloadItem> } {
+export function buildAliasesPayload(graph: ReturnType<typeof getWikiGraph>): {
+  aliases: Record<string, AliasPayloadItem>;
+} {
   const aliasesRecord: Record<string, AliasPayloadItem> = {};
 
   const recordAlias = (alias: string, slug: string) => {
@@ -39,7 +41,7 @@ export function buildAliasesPayload(graph: ReturnType<typeof getWikiGraph>): { a
     }
   };
 
-  // 1. 各词条本身的 aliases
+  // 1. 各词条本身的标题与 aliases
   for (const art of graph.articlesList) {
     recordAlias(art.title, art.slug);
     for (const a of art.aliases) {
@@ -57,6 +59,45 @@ export function buildAliasesPayload(graph: ReturnType<typeof getWikiGraph>): { a
   return { aliases: aliasesRecord };
 }
 
+function collectMarkdownStems(dir: string): string[] {
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+    .map((entry) => entry.name.slice(0, -3))
+    .sort();
+}
+
+/**
+ * Build the complete trailing-slash / alias normalization map for ESA edge fallback:
+ * includes all `/wiki/*` articles & section hubs plus `/works/*` and `/meta/*` routes.
+ */
+export function buildEdgeArticleAliasMap(
+  rootDir: string,
+  graph: ReturnType<typeof getWikiGraph>,
+): Record<string, string> {
+  const map: Record<string, string> = {
+    ...graph.articleAliasMap,
+    '/works': '/works/',
+    '/works/project-nova/interlogue-a': '/works/project-nova/interlogue-a/',
+    '/meta': '/meta/',
+  };
+
+  const interlogueDir = path.join(rootDir, 'src/content/works/project-nova/interlogue-a');
+  for (const stem of collectMarkdownStems(interlogueDir)) {
+    const key = `/works/project-nova/interlogue-a/${stem}`;
+    map[key] = `${key}/`;
+  }
+
+  const metaDir = path.join(rootDir, 'src/content/meta');
+  for (const stem of collectMarkdownStems(metaDir)) {
+    const key = `/meta/${stem}`;
+    map[key] = `${key}/`;
+  }
+
+  return map;
+}
+
 function generateEdgeArtifacts(rootDir: string): void {
   const wikiDir = path.join(rootDir, 'src/content/wiki');
   if (!fs.existsSync(wikiDir)) return;
@@ -67,7 +108,7 @@ function generateEdgeArtifacts(rootDir: string): void {
   );
   writeJsonIfChanged(
     path.join(rootDir, 'functions/articles.generated.json'),
-    graph.articleAliasMap,
+    buildEdgeArticleAliasMap(rootDir, graph),
   );
 }
 
@@ -121,7 +162,8 @@ export function wikiArtifactsIntegration(): AstroIntegration {
             return;
           }
 
-          const hit = resolveRedirect(url.pathname, graph.edgeRedirectMap, graph.articleAliasMap);
+          const articleAliasMap = buildEdgeArticleAliasMap(rootDir, graph);
+          const hit = resolveRedirect(url.pathname, graph.edgeRedirectMap, articleAliasMap);
           if (hit) {
             res.statusCode = 302;
             res.setHeader('Location', hit.location);

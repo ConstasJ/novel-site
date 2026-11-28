@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { getWikiGraph } from '../src/lib/wiki-graph';
+import { buildEdgeArticleAliasMap } from '../src/integrations/wiki-artifacts';
 import { handleEdgeRequest, resolveRedirect } from '../functions/redirect-core.mjs';
 
 const WIKI_DIR = path.resolve(process.cwd(), 'src/content/wiki');
@@ -8,7 +9,7 @@ const WIKI_DIR = path.resolve(process.cwd(), 'src/content/wiki');
 describe('ESA edge redirect function', () => {
   const graph = getWikiGraph(WIKI_DIR);
   const redirectMap = graph.edgeRedirectMap;
-  const articleAliasMap = graph.articleAliasMap;
+  const articleAliasMap = buildEdgeArticleAliasMap(process.cwd(), graph);
 
   it('returns 302 with ?from= for exact, trailing-slash, encoded CJK, and legacy Chinese section paths', () => {
     const hit1 = resolveRedirect('/wiki/projects/EH-0001', redirectMap);
@@ -141,5 +142,33 @@ describe('ESA edge redirect function', () => {
     expect(res.status).toBe(302);
     expect(res.headers.get('Location')).toBe(encodeURI('/wiki/characters/渡边典孝/'));
     expect(assetsFetch).not.toHaveBeenCalled();
+  });
+
+  it('302-normalizes missing trailing slashes on /works/* and /meta/* routes with anti-loop guard', () => {
+    expect(resolveRedirect('/works', redirectMap, articleAliasMap)).toEqual({
+      status: 302,
+      location: '/works/',
+    });
+    expect(
+      resolveRedirect('/works/project-nova/interlogue-a/interlogue-1', redirectMap, articleAliasMap),
+    ).toEqual({
+      status: 302,
+      location: '/works/project-nova/interlogue-a/interlogue-1/',
+    });
+    expect(resolveRedirect('/meta', redirectMap, articleAliasMap)).toEqual({
+      status: 302,
+      location: '/meta/',
+    });
+    expect(resolveRedirect('/meta/watanabe-proposal', redirectMap, articleAliasMap)).toEqual({
+      status: 302,
+      location: '/meta/watanabe-proposal/',
+    });
+
+    // Anti-loop guard: canonical trailing-slash /works/ and /meta/ routes must NOT 302
+    expect(resolveRedirect('/works/', redirectMap, articleAliasMap)).toBeNull();
+    expect(
+      resolveRedirect('/works/project-nova/interlogue-a/interlogue-1/', redirectMap, articleAliasMap),
+    ).toBeNull();
+    expect(resolveRedirect('/meta/watanabe-proposal/', redirectMap, articleAliasMap)).toBeNull();
   });
 });

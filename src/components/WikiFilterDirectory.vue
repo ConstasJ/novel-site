@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { CANONICAL_PROJECTS, getProjectBadgeClass } from '../lib/project-badges';
 
 export interface FilterItem {
@@ -74,13 +74,24 @@ function parseInitialQuery() {
   };
 }
 
-const initial = parseInitialQuery();
-const keyword = ref<string>(initial.keyword);
-const selectedProjects = ref<string[]>(initial.projects);
-const selectedNavbox = ref<string>(initial.navbox);
-const stubMode = ref<StubMode>(initial.stubMode);
-const selectedSection = ref<string>(initial.section);
+// Initialize with SSR-safe defaults; apply URL query parameters in onMounted to prevent hydration mismatch
+const keyword = ref<string>('');
+const selectedProjects = ref<string[]>([]);
+const selectedNavbox = ref<string>('');
+const stubMode = ref<StubMode>('all');
+const selectedSection = ref<string>(props.initialSection || '');
 const sortMode = ref<SortMode>('default');
+
+onMounted(() => {
+  const initial = parseInitialQuery();
+  if (initial.keyword) keyword.value = initial.keyword;
+  if (initial.projects.length > 0) selectedProjects.value = initial.projects;
+  if (initial.navbox) selectedNavbox.value = initial.navbox;
+  if (initial.stubMode !== 'all') stubMode.value = initial.stubMode;
+  if (initial.section && initial.section !== selectedSection.value) {
+    selectedSection.value = initial.section;
+  }
+});
 
 const availableProjects = computed(() => {
   const present = new Set<string>();

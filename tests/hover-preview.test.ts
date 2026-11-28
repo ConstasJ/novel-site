@@ -18,9 +18,12 @@ const MOCK_PREVIEWS = {
   },
 };
 
-function dispatchPointer(el: Element, type: string, pointerType: string) {
+function dispatchPointer(el: Element, type: string, pointerType: string, relatedTarget?: Node | null) {
   const evt = new Event(type, { bubbles: true, cancelable: true });
   Object.defineProperty(evt, 'pointerType', { value: pointerType });
+  if (relatedTarget !== undefined) {
+    Object.defineProperty(evt, 'relatedTarget', { value: relatedTarget });
+  }
   el.dispatchEvent(evt);
 }
 
@@ -121,6 +124,44 @@ describe('HoverPreviewPopover', () => {
     await flushPromises();
 
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(wrapper.find('[data-testid="hover-preview-card"]').exists()).toBe(false);
+
+    wrapper.unmount();
+  });
+
+  it('keeps popover open when pointer moves between nested child elements inside the same anchor', async () => {
+    container.innerHTML = `
+      <p>
+        <a id="link-nested" href="/wiki/characters/渡边典孝/" data-wiki-slug="characters/渡边典孝">
+          <strong id="nested-strong">渡边典孝</strong>
+        </a>
+      </p>
+    `;
+
+    const wrapper = mount(HoverPreviewPopover, {
+      attachTo: document.body,
+    });
+
+    const link = container.querySelector('#link-nested')!;
+    const strong = container.querySelector('#nested-strong')!;
+
+    dispatchPointer(link, 'pointerenter', 'mouse');
+    await vi.advanceTimersByTimeAsync(260);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="hover-preview-card"]').exists()).toBe(true);
+
+    // Moving from nested <strong> back onto parent <a> must NOT dismiss the popover
+    dispatchPointer(strong, 'pointerleave', 'mouse', link);
+    dispatchPointer(link, 'pointerenter', 'mouse', strong);
+    await vi.advanceTimersByTimeAsync(200);
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="hover-preview-card"]').exists()).toBe(true);
+
+    // Truly leaving the anchor (relatedTarget outside <a>) dismisses after 120ms
+    dispatchPointer(link, 'pointerleave', 'mouse', document.body);
+    await vi.advanceTimersByTimeAsync(150);
+    await flushPromises();
     expect(wrapper.find('[data-testid="hover-preview-card"]').exists()).toBe(false);
 
     wrapper.unmount();
