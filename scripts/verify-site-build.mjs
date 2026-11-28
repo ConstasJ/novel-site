@@ -327,6 +327,9 @@ let totalInternalLinks = 0;
 let totalAnchoredLinks = 0;
 let brokenLinks = 0;
 let brokenAnchors = 0;
+let missingHeaderPages = 0;
+let invalidH1Pages = 0;
+let trailingHashTocLinks = 0;
 
 const LEAK_PATTERNS = [
   { name: '.agents/', re: /(?:\.\.\/|\/)\.agents\//i },
@@ -338,6 +341,42 @@ const LEAK_PATTERNS = [
 for (const htmlFile of allHtmlFiles) {
   const content = htmlContentByFile.get(htmlFile);
   const pageUrl = distHtmlToUrlPath(htmlFile);
+
+  // Structural DOM integrity: every page must render the global <header> & <nav>
+  if (!/<header\b/i.test(content) || !/<nav\b/i.test(content)) {
+    missingHeaderPages++;
+    if (missingHeaderPages <= 10) {
+      errors.push(`[缺失顶栏结构] ${pageUrl} 缺少 <header> 或 <nav>`);
+    }
+  }
+
+  // Every page must have exactly one non-empty <h1> (no duplicate hidden H1s)
+  const h1Matches = [...content.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)];
+  const emptyH1 = h1Matches.some(
+    (m) => decodeHtmlEntities(m[1].replace(/<[^>]+>/g, '')).trim().length === 0,
+  );
+  if (h1Matches.length !== 1 || emptyH1) {
+    invalidH1Pages++;
+    if (invalidH1Pages <= 15) {
+      errors.push(
+        `[H1 结构异常] ${pageUrl} 期望 1 个非空 <h1>，实际 ${h1Matches.length} 个（空标题=${emptyH1}）`,
+      );
+    }
+  }
+
+  // Right/collapsible TOC links must never end with a stray `#`
+  const tocAsideMatch = content.match(/<aside\b[^>]*aria-label="本页目录"[^>]*>([\s\S]*?)<\/aside>/i);
+  if (tocAsideMatch) {
+    for (const m of tocAsideMatch[1].matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/gi)) {
+      const label = decodeHtmlEntities(m[1].replace(/<[^>]+>/g, '')).trim();
+      if (label.endsWith('#')) {
+        trailingHashTocLinks++;
+        if (trailingHashTocLinks <= 10) {
+          errors.push(`[TOC 尾随 #] ${pageUrl} 目录项 "${label}" 含尾部 #`);
+        }
+      }
+    }
+  }
 
   for (const { name, re } of LEAK_PATTERNS) {
     if (re.test(content)) {
@@ -455,7 +494,7 @@ if (totalDistFiles >= MAX_DIST_FILES) {
 console.log('=== Project-SEKAITREE 站点构建硬校验报告 ===');
 console.log(`- 核心静态入口页: ${presentStaticPages}/${expectedStaticPages.length} (含间章 ${workSlugs.length} + 元文档 ${metaSlugs.length})`);
 console.log(`- 正史百科详情页: ${presentWikiPages}/${expectedArticleCount}`);
-console.log(`- 扫描 HTML 页面: ${allHtmlFiles.length}`);
+console.log(`- 扫描 HTML 页面: ${allHtmlFiles.length} (缺顶栏 ${missingHeaderPages}, H1 异常 ${invalidH1Pages}, TOC 尾随 # ${trailingHashTocLinks})`);
 console.log(`- 站内链接校验:   ${totalInternalLinks} 条 (断链 ${brokenLinks}, 带锚点 ${totalAnchoredLinks}, 死锚点 ${brokenAnchors})`);
 console.log(`- 边缘重定向校验: ${redirectTargetsOk}/${redirectTargetsChecked} 目标存在, ${redirectAnchorsOk}/${redirectAnchorsChecked} 锚点命中 DOM`);
 console.log(`- 边缘兜底路由数: ${Object.keys(articlesMap).length} (wiki + works + meta)`);

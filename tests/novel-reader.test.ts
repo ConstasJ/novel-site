@@ -79,13 +79,14 @@ describe('NovelReaderControls', () => {
     expect(localStorage.getItem('sekaitree-reader-indent')).toBe('off');
   });
 
-  it('restores preferences from localStorage on mount', () => {
+  it('restores preferences from localStorage on mount', async () => {
     localStorage.setItem('sekaitree-reader-size', 'sm');
     localStorage.setItem('sekaitree-reader-font', 'serif');
     localStorage.setItem('sekaitree-reader-theme', 'dark');
     localStorage.setItem('sekaitree-reader-indent', 'off');
 
     const wrapper = mount(NovelReaderControls);
+    await wrapper.vm.$nextTick();
 
     expect(document.documentElement.getAttribute('data-reader-size')).toBe('sm');
     expect(document.documentElement.getAttribute('data-reader-font')).toBe('serif');
@@ -94,8 +95,32 @@ describe('NovelReaderControls', () => {
 
     // Check active states in UI
     expect(wrapper.find('[data-test-size="sm"]').classes()).toContain('active');
+    expect(wrapper.find('[data-test-size="md"]').classes()).not.toContain('active');
     expect(wrapper.find('[data-test-font="serif"]').classes()).toContain('active');
     expect(wrapper.find('[data-test-theme="dark"]').classes()).toContain('active');
+    expect(wrapper.find('[data-test-indent]').text()).toContain('关');
+  });
+
+  it('keeps control button highlights in sync across chapter navigation (unmount + fresh mount)', async () => {
+    const ch1 = mount(NovelReaderControls);
+    await ch1.find('[data-test-size="lg"]').trigger('click');
+    await ch1.find('[data-test-font="serif"]').trigger('click');
+    await ch1.find('[data-test-theme="sepia"]').trigger('click');
+    await ch1.find('[data-test-indent]').trigger('click');
+    ch1.unmount();
+
+    // Fresh mount on next chapter (SSR starts with defaults, onMounted syncs from localStorage)
+    const ch2 = mount(NovelReaderControls);
+    await ch2.vm.$nextTick();
+
+    expect(ch2.find('[data-test-size="lg"]').classes()).toContain('active');
+    expect(ch2.find('[data-test-size="md"]').classes()).not.toContain('active');
+    expect(ch2.find('[data-test-font="serif"]').classes()).toContain('active');
+    expect(ch2.find('[data-test-font="sans"]').classes()).not.toContain('active');
+    expect(ch2.find('[data-test-theme="sepia"]').classes()).toContain('active');
+    expect(ch2.find('[data-test-theme="light"]').classes()).not.toContain('active');
+    expect(ch2.find('[data-test-indent]').text()).toContain('关');
+    ch2.unmount();
   });
 
   it('supports custom targetSelector', async () => {

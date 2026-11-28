@@ -409,6 +409,10 @@ html.dark .badge-parallel {
   transition: opacity 0.15s ease;
 }
 
+.heading-anchor::after {
+  content: "#";
+}
+
 h2:hover .heading-anchor,
 h3:hover .heading-anchor,
 h4:hover .heading-anchor,

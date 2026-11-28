@@ -23,10 +23,13 @@ function getInitialPreference<T extends string>(key: string, valid: T[], fallbac
   return fallback;
 }
 
-const currentSize = ref<ReaderSize>(getInitialPreference('sekaitree-reader-size', ['sm', 'md', 'lg'], 'md'));
-const currentFont = ref<ReaderFont>(getInitialPreference('sekaitree-reader-font', ['sans', 'serif'], 'sans'));
-const currentTheme = ref<ReaderTheme>(getInitialPreference('sekaitree-reader-theme', ['light', 'sepia', 'dark'], 'light'));
-const currentIndent = ref<ReaderIndent>(getInitialPreference('sekaitree-reader-indent', ['on', 'off'], 'on'));
+// Initialize with SSR-safe defaults so initial hydration matches server HTML (0 mismatch).
+// Actual persisted preferences are synced in onMounted (while NovelLayout's inline script
+// already pre-applied data-reader-* to the container before first paint to prevent FOUC).
+const currentSize = ref<ReaderSize>('md');
+const currentFont = ref<ReaderFont>('sans');
+const currentTheme = ref<ReaderTheme>('light');
+const currentIndent = ref<ReaderIndent>('on');
 
 function getTargetElement(): HTMLElement | null {
   if (typeof document === 'undefined') return null;
@@ -79,7 +82,10 @@ function toggleIndent() {
 }
 
 onMounted(() => {
-  // Synchronize on mount
+  currentSize.value = getInitialPreference('sekaitree-reader-size', ['sm', 'md', 'lg'], 'md');
+  currentFont.value = getInitialPreference('sekaitree-reader-font', ['sans', 'serif'], 'sans');
+  currentTheme.value = getInitialPreference('sekaitree-reader-theme', ['light', 'sepia', 'dark'], 'light');
+  currentIndent.value = getInitialPreference('sekaitree-reader-indent', ['on', 'off'], 'on');
   applyAttributes();
 });
 </script>

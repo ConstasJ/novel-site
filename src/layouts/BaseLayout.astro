@@ -233,6 +233,12 @@ const navLinks = [
             mobileToggle.setAttribute('aria-expanded', String(!expanded));
             mobilePanel.classList.toggle('hidden');
           });
+          document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && !mobilePanel.classList.contains('hidden')) {
+              mobilePanel.classList.add('hidden');
+              mobileToggle.setAttribute('aria-expanded', 'false');
+            }
+          });
         }
       })();
     </script>

@@ -49,6 +49,7 @@ const selectedType = ref<string>('all');
 const selectedProject = ref<string>('all');
 const results = ref<LoadedResultItem[]>([]);
 const isSearching = ref(false);
+const isIndexLoading = ref(false);
 const devWarning = ref('');
 const activeIndex = ref(0);
 
@@ -59,6 +60,10 @@ let pagefindInstance: any = null;
 let pagefindInitPromise: Promise<any> | null = null;
 let aliasIndexCache: AliasIndexPayload | null = null;
 let previewsCache: Record<string, PreviewItemLike> | null = null;
+let artifactsInitPromise: Promise<void> | null = null;
+let indexesInitPromise: Promise<any> | null = null;
+let indexesReady = false;
+let searchSeq = 0;
 
 const TYPE_OPTIONS = [
   { value: 'all', label: '全部类型' },
@@ -83,20 +88,28 @@ const PROJECT_OPTIONS = [
 
 async function loadArtifacts(): Promise<void> {
   if (aliasIndexCache && previewsCache) return;
-  try {
-    const [aliasRes, prevRes] = await Promise.all([
-      fetch('/data/wiki-aliases.json'),
-      fetch('/data/wiki-previews.json'),
-    ]);
-    if (aliasRes.ok) {
-      aliasIndexCache = await aliasRes.json();
+  if (artifactsInitPromise) return artifactsInitPromise;
+
+  artifactsInitPromise = (async () => {
+    try {
+      const [aliasRes, prevRes] = await Promise.all([
+        fetch('/data/wiki-aliases.json'),
+        fetch('/data/wiki-previews.json'),
+      ]);
+      if (aliasRes.ok) {
+        aliasIndexCache = await aliasRes.json();
+      }
+      if (prevRes.ok) {
+        previewsCache = await prevRes.json();
+      }
+    } catch (e) {
+      console.warn('Failed to load wiki alias/preview artifacts in search modal:', e);
+    } finally {
+      artifactsInitPromise = null;
     }
-    if (prevRes.ok) {
-      previewsCache = await prevRes.json();
-    }
-  } catch (e) {
-    console.warn('Failed to load wiki alias/preview artifacts in search modal:', e);
-  }
+  })();
+
+  return artifactsInitPromise;
 }
 
 async function initPagefind(): Promise<any> {
@@ -113,8 +126,9 @@ async function initPagefind(): Promise<any> {
       pagefindInstance = pf;
       devWarning.value = '';
       return pf;
-    } catch (err) {
-      devWarning.value = '当前处于开发环境或尚未生成搜索索引，请先运行 pnpm run build 或使用 pnpm run preview 体验全文检索。';
+    } catch {
+      devWarning.value =
+        '当前处于开发环境或尚未生成搜索索引，请先运行 pnpm run build 或使用 pnpm run preview 体验全文检索。';
       return null;
     }
   })();
@@ -122,10 +136,31 @@ async function initPagefind(): Promise<any> {
   return pagefindInitPromise;
 }
 
-let searchDebounceTimer: any = null;
+async function ensureIndexesLoaded(): Promise<any> {
+  if (indexesReady) return pagefindInstance;
+  if (indexesInitPromise) return indexesInitPromise;
+
+  isIndexLoading.value = true;
+  indexesInitPromise = (async () => {
+    try {
+      const [, pf] = await Promise.all([loadArtifacts(), initPagefind()]);
+      indexesReady = true;
+      return pf;
+    } finally {
+      isIndexLoading.value = false;
+      indexesInitPromise = null;
+    }
+  })();
+
+  return indexesInitPromise;
+}
+
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function executeSearch() {
   const query = searchQuery.value.trim();
+  const seq = ++searchSeq;
+
   if (!query) {
     results.value = [];
     isSearching.value = false;
@@ -134,6 +169,10 @@ async function executeSearch() {
   }
 
   isSearching.value = true;
+
+  // Ensure both alias index and Pagefind are ready before computing results
+  const pf = await ensureIndexesLoaded();
+  if (seq !== searchSeq) return;
 
   // 1. 尝试别名匹配置顶
   const rawAliasHits = matchAliases(query, aliasIndexCache, previewsCache);
@@ -160,8 +199,7 @@ async function executeSearch() {
   }
 
   // 2. Pagefind 全文检索
-  const pf = await initPagefind();
-  let pagefindLoaded: LoadedResultItem[] = [];
+  const pagefindLoaded: LoadedResultItem[] = [];
 
   if (pf && typeof pf.search === 'function') {
     try {
@@ -198,10 +236,12 @@ async function executeSearch() {
               searchResponse = retryResp;
             }
           }
-        } catch (segErr) {
+        } catch {
           // ignore
         }
       }
+
+      if (seq !== searchSeq) return;
 
       if (searchResponse && Array.isArray(searchResponse.results)) {
         const rawItems: PagefindSearchResult[] = searchResponse.results.slice(0, 20);
@@ -216,8 +256,10 @@ async function executeSearch() {
               type: data.filters?.type?.[0],
               projects: data.filters?.project,
             };
-          })
+          }),
         );
+
+        if (seq !== searchSeq) return;
 
         for (const item of loaded) {
           if (!seenUrls.has(item.url)) {
@@ -231,6 +273,8 @@ async function executeSearch() {
     }
   }
 
+  if (seq !== searchSeq) return;
+
   // 合并结果：别名置顶 + Pagefind 检索
   results.value = [...aliasResults, ...pagefindLoaded];
   activeIndex.value = 0;
@@ -238,16 +282,34 @@ async function executeSearch() {
 }
 
 watch([searchQuery, selectedType, selectedProject], () => {
-  clearTimeout(searchDebounceTimer);
+  if (searchDebounceTimer !== null) {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = null;
+  }
+
+  if (!searchQuery.value.trim()) {
+    searchSeq++;
+    results.value = [];
+    isSearching.value = false;
+    activeIndex.value = 0;
+    return;
+  }
+
+  // Enter searching state immediately during debounce so empty-state never flashes
+  isSearching.value = true;
   searchDebounceTimer = setTimeout(() => {
+    searchDebounceTimer = null;
     executeSearch();
   }, 160);
 });
 
 function openModal() {
   isOpen.value = true;
-  initPagefind();
-  loadArtifacts();
+  void ensureIndexesLoaded().then(() => {
+    if (isOpen.value && searchQuery.value.trim() && results.value.length === 0 && !isSearching.value) {
+      void executeSearch();
+    }
+  });
   nextTick(() => {
     inputRef.value?.focus();
     inputRef.value?.select();
@@ -255,7 +317,13 @@ function openModal() {
 }
 
 function closeModal() {
+  if (searchDebounceTimer !== null) {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = null;
+  }
+  searchSeq++;
   isOpen.value = false;
+  isSearching.value = false;
   searchQuery.value = '';
   results.value = [];
   activeIndex.value = 0;
@@ -340,6 +408,10 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  if (searchDebounceTimer !== null) {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = null;
+  }
   if (typeof window !== 'undefined') {
     window.removeEventListener('keydown', handleKeydown);
     window.removeEventListener('open-search', handleCustomOpenEvent);
@@ -348,7 +420,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <Teleport to="body">
+  <!-- Rendered directly inside <body> in BaseLayout without <Teleport> so Astro+Vue SSR hydration never touches <header> -->
+  <div class="search-modal-host">
     <div
       v-if="isOpen"
       class="fixed inset-0 z-50 flex items-start justify-center pt-12 sm:pt-20 px-4 bg-black/50 backdrop-blur-xs transition-opacity"
@@ -416,18 +489,23 @@ onUnmounted(() => {
           class="flex-1 overflow-y-auto p-2 divide-y divide-[var(--border-subtle)] min-h-[160px]"
         >
           <!-- 开发环境/未生成索引提示 -->
-          <div v-if="devWarning" class="p-4 text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-lg m-2">
+          <div v-if="devWarning && !isIndexLoading" class="p-4 text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-lg m-2">
             {{ devWarning }}
           </div>
 
-          <!-- 加载中 -->
-          <div v-if="isSearching" class="p-6 text-center text-sm text-[var(--text-muted)]">
-            正在检索中...
+          <!-- 索引冷启动加载 / 检索中 -->
+          <div
+            v-if="(isIndexLoading || isSearching) && searchQuery.trim()"
+            data-testid="search-loading"
+            class="p-6 text-center text-sm text-[var(--text-muted)]"
+          >
+            {{ isIndexLoading ? '正在加载搜索索引…' : '正在检索中…' }}
           </div>
 
           <!-- 空态 -->
           <div
             v-else-if="searchQuery.trim() && results.length === 0 && !devWarning"
+            data-testid="search-empty"
             class="p-8 text-center text-sm text-[var(--text-muted)]"
           >
             未找到与“<span class="font-medium text-[var(--text-primary)]">{{ searchQuery }}</span>”相关的词条
@@ -484,7 +562,7 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
-  </Teleport>
+  </div>
 </template>
 
 <style>

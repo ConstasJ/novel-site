@@ -34,9 +34,9 @@ const {
   headings,
 } = Astro.props;
 
-const tocHeadings = headings.filter(
-  (h) => h.depth >= 2 && h.depth <= 3 && !/^Navbox\s*[·・]/.test(h.text.trim()),
-);
+const tocHeadings = headings
+  .filter((h) => h.depth >= 2 && h.depth <= 3 && !/^Navbox\s*[·・]/.test(h.text.trim()))
+  .map((h) => ({ ...h, text: h.text.replace(/\s*#$/, '').trim() }));
 
 const backlinkGroups = SECTION_ORDER.map((secSlug) => {
   const items = backlinks.filter((b) => b.section === secSlug);
@@ -418,6 +418,12 @@ const backlinkGroups = SECTION_ORDER.map((secSlug) => {
       if (openBtn) openBtn.addEventListener('click', function () { setDrawer(true); });
       if (closeBtn) closeBtn.addEventListener('click', function () { setDrawer(false); });
       if (backdrop) backdrop.addEventListener('click', function () { setDrawer(false); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && sidebar && !sidebar.classList.contains('hidden')) {
+          setDrawer(false);
+          if (openBtn) openBtn.focus();
+        }
+      });
     })();
   </script>
 </BaseLayout>

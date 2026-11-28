@@ -15,6 +15,7 @@ import { remarkWikiLinks } from '../src/plugins/remark-wiki-links';
 import { rehypeWikiInfobox } from '../src/plugins/rehype-wiki-infobox';
 import { rehypeWikiHatnote } from '../src/plugins/rehype-wiki-hatnote';
 import { rehypeWikiNavbox } from '../src/plugins/rehype-wiki-navbox';
+import { rehypeStripLeadingH1 } from '../src/plugins/rehype-strip-leading-h1';
 import { getWikiGraph } from '../src/lib/wiki-graph';
 import { resolveMarkdownHref } from '../src/lib/wiki-paths';
 
@@ -53,17 +54,13 @@ async function renderMarkdown(markdown: string, filePath: string): Promise<strin
         className: ['heading-anchor'],
         ariaLabel: '章节锚点链接',
       },
-      content: {
-        type: 'element',
-        tagName: 'span',
-        properties: { ariaHidden: 'true' },
-        children: [{ type: 'text', value: '#' }],
-      },
+      content: [],
     })
     .use(rehypeKatex)
     .use(rehypeWikiInfobox)
     .use(rehypeWikiHatnote)
     .use(rehypeWikiNavbox)
+    .use(rehypeStripLeadingH1)
     .use(rehypeStringify);
 
   const file = await processor.process({
@@ -119,6 +116,13 @@ describe('markdown-plugins pipeline', () => {
     expect(bolds).toContain('渡边典孝');
     // Preceding <hr> before navbox should be stripped
     expect(navbox!.previousElementSibling?.tagName.toLowerCase()).not.toBe('hr');
+
+    // 5. Leading markdown <h1> stripped (layout renders canonical <h1>) and headings contain NO trailing `#`
+    expect(doc.querySelectorAll('h1').length).toBe(0);
+    const h2Texts = [...doc.querySelectorAll('h2')].map((el) => el.textContent?.trim() ?? '');
+    expect(h2Texts.length).toBeGreaterThan(0);
+    expect(h2Texts.some((t) => t.endsWith('#'))).toBe(false);
+    expect(doc.querySelectorAll('a.heading-anchor').length).toBeGreaterThan(0);
   });
 
   it('does NOT misclassify a 2-column table after <h2> as infobox (true-negative boundary)', async () => {

@@ -11,6 +11,7 @@ import { remarkWikiLinks } from './src/plugins/remark-wiki-links';
 import { rehypeWikiInfobox } from './src/plugins/rehype-wiki-infobox';
 import { rehypeWikiHatnote } from './src/plugins/rehype-wiki-hatnote';
 import { rehypeWikiNavbox } from './src/plugins/rehype-wiki-navbox';
+import { rehypeStripLeadingH1 } from './src/plugins/rehype-strip-leading-h1';
 
 // https://astro.build/config
 export default defineConfig({
@@ -31,18 +32,14 @@ export default defineConfig({
             className: ['heading-anchor'],
             ariaLabel: '章节锚点链接'
           },
-          content: {
-            type: 'element',
-            tagName: 'span',
-            properties: { ariaHidden: 'true' },
-            children: [{ type: 'text', value: '#' }]
-          }
+          content: []
         }
       ],
       rehypeKatex,
       rehypeWikiInfobox,
       rehypeWikiHatnote,
-      rehypeWikiNavbox
+      rehypeWikiNavbox,
+      rehypeStripLeadingH1
     ]
   },
   integrations: [vue(), wikiArtifactsIntegration()],
