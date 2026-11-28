@@ -24,6 +24,7 @@ dist/
 # Generated artifacts for build / edge functions
 functions/redirects.generated.json
 functions/articles.generated.json
+functions/not-found.generated.json
 
 # Environment
 .env

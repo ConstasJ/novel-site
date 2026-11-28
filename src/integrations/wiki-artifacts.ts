@@ -110,6 +110,10 @@ function generateEdgeArtifacts(rootDir: string): void {
     path.join(rootDir, 'functions/articles.generated.json'),
     buildEdgeArticleAliasMap(rootDir, graph),
   );
+  const notFoundJsonPath = path.join(rootDir, 'functions/not-found.generated.json');
+  if (!fs.existsSync(notFoundJsonPath)) {
+    writeJsonIfChanged(notFoundJsonPath, { html: '' });
+  }
 }
 
 export function wikiArtifactsIntegration(): AstroIntegration {
@@ -136,6 +140,12 @@ export function wikiArtifactsIntegration(): AstroIntegration {
 
         const aliasesPath = path.join(distDir, 'data/wiki-aliases.json');
         writeJsonIfChanged(aliasesPath, buildAliasesPayload(graph));
+
+        const built404Path = path.join(distDir, '404.html');
+        if (fs.existsSync(built404Path)) {
+          const html = fs.readFileSync(built404Path, 'utf8');
+          writeJsonIfChanged(path.join(rootDir, 'functions/not-found.generated.json'), { html });
+        }
       },
       'astro:server:setup': ({ server }) => {
         server.middlewares.use((req, res, next) => {

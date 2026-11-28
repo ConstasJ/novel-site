@@ -171,4 +171,24 @@ describe('ESA edge redirect function', () => {
     ).toBeNull();
     expect(resolveRedirect('/meta/watanabe-proposal/', redirectMap, articleAliasMap)).toBeNull();
   });
+
+  it('serves inlined 404 HTML with status 404 when ESA env.Assets is unbound (static-first mode)', async () => {
+    const req = new Request('https://novels.constasj.vip/definitely-not-exists');
+    const inlinedHtml = '<!doctype html><html><body>404 NOT FOUND · 未找到该词条或页面</body></html>';
+
+    const resEmptyEnv = await handleEdgeRequest(req, {}, redirectMap, articleAliasMap, inlinedHtml);
+    expect(resEmptyEnv.status).toBe(404);
+    expect(resEmptyEnv.headers.get('content-type')).toContain('text/html');
+    expect(await resEmptyEnv.text()).toBe(inlinedHtml);
+
+    const resUndefinedEnv = await handleEdgeRequest(
+      req,
+      undefined,
+      redirectMap,
+      articleAliasMap,
+      '',
+    );
+    expect(resUndefinedEnv.status).toBe(404);
+    expect(await resUndefinedEnv.text()).toContain('404 NOT FOUND');
+  });
 });

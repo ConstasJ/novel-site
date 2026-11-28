@@ -137,19 +137,30 @@ export function resolveRedirect(pathname, redirectMap, articleAliasMap = {}) {
   return null;
 }
 
+const FALLBACK_404_HTML =
+  '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>404 未找到页面 · Project-SEKAITREE 百科</title></head><body><main style="max-width:40rem;margin:4rem auto;padding:0 1.25rem;font-family:system-ui,sans-serif"><h1>404 NOT FOUND</h1><p>未找到该词条或页面。</p><p><a href="/">返回门户首页</a> · <a href="/wiki/">浏览百科大厅</a></p></main></body></html>';
+
 /**
  * Aliyun ESA Pages Edge Routine handler for static-asset misses:
  * - Redirect/alias hits return `302 Found`
- * - Unknown paths fetch `/404.html` using an absolute URL via `env.Assets.fetch`
- *   and explicitly reconstruct the Response with HTTP `404` status.
+ * - Unknown paths prefer `env.Assets.fetch` (when bound), otherwise serve the
+ *   build-inlined `/404.html` directly with HTTP `404` status (zero subrequests,
+ *   safe under ESA Pages static-first mode where `env.Assets` is not injected).
  *
  * @param {Request} request
- * @param {{ Assets: { fetch(req: Request): Promise<Response> } }} env
+ * @param {{ Assets?: { fetch(req: Request): Promise<Response> }; ASSETS?: { fetch(req: Request): Promise<Response> } } | undefined} env
  * @param {Record<string, EdgeRedirectEntry>} redirectMap
  * @param {Record<string, string>} [articleAliasMap]
+ * @param {string} [notFoundHtml]
  * @returns {Promise<Response>}
  */
-export async function handleEdgeRequest(request, env, redirectMap, articleAliasMap = {}) {
+export async function handleEdgeRequest(
+  request,
+  env,
+  redirectMap,
+  articleAliasMap = {},
+  notFoundHtml = '',
+) {
   const url = new URL(request.url);
   const hit = resolveRedirect(url.pathname, redirectMap, articleAliasMap);
 
@@ -163,16 +174,28 @@ export async function handleEdgeRequest(request, env, redirectMap, articleAliasM
     });
   }
 
-  const notFoundUrl = new URL('/404.html', url.origin);
-  const assetResponse = await env.Assets.fetch(new Request(notFoundUrl));
-  const headers = new Headers(assetResponse.headers);
-  if (!headers.has('content-type')) {
-    headers.set('content-type', 'text/html; charset=utf-8');
+  const assetsBinding = env?.Assets ?? env?.ASSETS;
+  if (assetsBinding && typeof assetsBinding.fetch === 'function') {
+    const notFoundUrl = new URL('/404.html', url.origin);
+    const assetResponse = await assetsBinding.fetch(new Request(notFoundUrl));
+    const headers = new Headers(assetResponse.headers);
+    if (!headers.has('content-type')) {
+      headers.set('content-type', 'text/html; charset=utf-8');
+    }
+
+    return new Response(assetResponse.body, {
+      status: 404,
+      statusText: 'Not Found',
+      headers,
+    });
   }
 
-  return new Response(assetResponse.body, {
+  return new Response(notFoundHtml || FALLBACK_404_HTML, {
     status: 404,
     statusText: 'Not Found',
-    headers,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'public, max-age=60',
+    },
   });
 }
