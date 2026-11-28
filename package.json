@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "astro dev",
     "start": "astro dev",
-    "build": "astro check && astro build && pagefind --site dist",
+    "build": "astro check && astro build && pagefind --site dist --force-language zh && node scripts/verify-site-build.mjs",
     "preview": "astro preview",
     "astro": "astro",
     "test": "vitest run",
