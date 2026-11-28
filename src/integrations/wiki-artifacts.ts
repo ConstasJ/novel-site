@@ -15,12 +15,18 @@ function writeJsonIfChanged(filePath: string, payload: unknown): void {
   fs.writeFileSync(filePath, nextContent, 'utf8');
 }
 
-function generateRedirectsArtifact(rootDir: string): void {
+function generateEdgeArtifacts(rootDir: string): void {
   const wikiDir = path.join(rootDir, 'src/content/wiki');
   if (!fs.existsSync(wikiDir)) return;
   const graph = getWikiGraph(wikiDir);
-  const outPath = path.join(rootDir, 'functions/redirects.generated.json');
-  writeJsonIfChanged(outPath, graph.edgeRedirectMap);
+  writeJsonIfChanged(
+    path.join(rootDir, 'functions/redirects.generated.json'),
+    graph.edgeRedirectMap,
+  );
+  writeJsonIfChanged(
+    path.join(rootDir, 'functions/articles.generated.json'),
+    graph.articleAliasMap,
+  );
 }
 
 export function wikiArtifactsIntegration(): AstroIntegration {
@@ -31,11 +37,11 @@ export function wikiArtifactsIntegration(): AstroIntegration {
     hooks: {
       'astro:config:setup': ({ config }) => {
         rootDir = fileURLToPath(config.root);
-        generateRedirectsArtifact(rootDir);
+        generateEdgeArtifacts(rootDir);
       },
       'astro:build:start': () => {
         clearWikiGraphCache();
-        generateRedirectsArtifact(rootDir);
+        generateEdgeArtifacts(rootDir);
       },
       'astro:build:done': ({ dir }) => {
         const wikiDir = path.join(rootDir, 'src/content/wiki');
@@ -63,7 +69,7 @@ export function wikiArtifactsIntegration(): AstroIntegration {
             return;
           }
 
-          const hit = resolveRedirect(url.pathname, graph.edgeRedirectMap);
+          const hit = resolveRedirect(url.pathname, graph.edgeRedirectMap, graph.articleAliasMap);
           if (hit) {
             res.statusCode = 302;
             res.setHeader('Location', hit.location);

@@ -8,6 +8,7 @@ const WIKI_DIR = path.resolve(process.cwd(), 'src/content/wiki');
 describe('ESA edge redirect function', () => {
   const graph = getWikiGraph(WIKI_DIR);
   const redirectMap = graph.edgeRedirectMap;
+  const articleAliasMap = graph.articleAliasMap;
 
   it('returns 302 with ?from= for exact, trailing-slash, encoded CJK, and legacy Chinese section paths', () => {
     const hit1 = resolveRedirect('/wiki/projects/EH-0001', redirectMap);
@@ -62,7 +63,12 @@ describe('ESA edge redirect function', () => {
     });
 
     const req = new Request('https://novels.constasj.vip/wiki/not-exists');
-    const res = await handleEdgeRequest(req, { Assets: { fetch: assetsFetch } }, redirectMap);
+    const res = await handleEdgeRequest(
+      req,
+      { Assets: { fetch: assetsFetch } },
+      redirectMap,
+      articleAliasMap,
+    );
 
     expect(assetsFetch).toHaveBeenCalledTimes(1);
     const passedReq = assetsFetch.mock.calls[0][0] as Request;
@@ -70,5 +76,70 @@ describe('ESA edge redirect function', () => {
     expect(passedReq.url).toBe('https://novels.constasj.vip/404.html');
     expect(res.status).toBe(404);
     expect(await res.text()).toContain('Custom 404');
+  });
+
+  it('302-normalizes legacy Chinese section, missing trailing slash, and %20+& canonical article paths without self-looping', async () => {
+    // 1. Legacy Chinese section path -> 302 to canonical English section URL (no ?from=)
+    const legacyChar = resolveRedirect('/wiki/01-人物/渡边典孝', redirectMap, articleAliasMap);
+    expect(legacyChar).toEqual({
+      status: 302,
+      location: encodeURI('/wiki/characters/渡边典孝/'),
+    });
+
+    const legacyCharSlash = resolveRedirect(
+      '/wiki/01-人物/渡边典孝/',
+      redirectMap,
+      articleAliasMap,
+    );
+    expect(legacyCharSlash).toEqual(legacyChar);
+
+    // 2. Missing trailing slash on canonical article -> 302 with trailing slash
+    const noSlash = resolveRedirect('/wiki/characters/渡边典孝', redirectMap, articleAliasMap);
+    expect(noSlash).toEqual({
+      status: 302,
+      location: encodeURI('/wiki/characters/渡边典孝/'),
+    });
+
+    // 3. Real article with %20 and & -> 302 to hyphenated canonical URL
+    const wfSpace = resolveRedirect(
+      '/wiki/institutions/学园都市计划/W&F%20Entertainment/',
+      redirectMap,
+      articleAliasMap,
+    );
+    expect(wfSpace).toEqual({
+      status: 302,
+      location: encodeURI('/wiki/institutions/学园都市计划/W&F-Entertainment/'),
+    });
+
+    // 4. Anti-loop guard: already-canonical trailing-slash paths MUST return null (never 302 to self)
+    expect(
+      resolveRedirect('/wiki/characters/渡边典孝/', redirectMap, articleAliasMap),
+    ).toBeNull();
+    expect(
+      resolveRedirect(
+        `/wiki/characters/${encodeURIComponent('渡边典孝')}/`,
+        redirectMap,
+        articleAliasMap,
+      ),
+    ).toBeNull();
+    expect(
+      resolveRedirect(
+        '/wiki/institutions/学园都市计划/W&F-Entertainment/',
+        redirectMap,
+        articleAliasMap,
+      ),
+    ).toBeNull();
+
+    // And handleEdgeRequest serves 302 for legacy path without calling Assets
+    const assetsFetch = vi.fn();
+    const res = await handleEdgeRequest(
+      new Request('https://novels.constasj.vip/wiki/01-人物/渡边典孝'),
+      { Assets: { fetch: assetsFetch } },
+      redirectMap,
+      articleAliasMap,
+    );
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Location')).toBe(encodeURI('/wiki/characters/渡边典孝/'));
+    expect(assetsFetch).not.toHaveBeenCalled();
   });
 });

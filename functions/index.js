@@ -1,4 +1,5 @@
 import redirectMap from './redirects.generated.json' with { type: 'json' };
+import articleAliasMap from './articles.generated.json' with { type: 'json' };
 import { handleEdgeRequest } from './redirect-core.mjs';
 
 export default {
@@ -8,6 +9,6 @@ export default {
    * @returns {Promise<Response>}
    */
   async fetch(request, env) {
-    return handleEdgeRequest(request, env, redirectMap);
+    return handleEdgeRequest(request, env, redirectMap, articleAliasMap);
   },
 };

@@ -1,13 +1,18 @@
 import path from 'node:path';
 import GithubSlugger from 'github-slugger';
+import {
+  SECTION_SLUG_MAP,
+  normalizeLookupPath,
+  normalizeSlugSegment,
+  safeDecodeURIComponent,
+} from '../../functions/redirect-core.mjs';
 import type { WikiGraph } from './wiki-graph';
 
-export const SECTION_SLUG_MAP: Record<string, string> = {
-  '00-企划': 'projects',
-  '01-人物': 'characters',
-  '02-技术': 'tech',
-  '03-制度设计': 'institutions',
-  '04-情节故事': 'stories',
+export {
+  SECTION_SLUG_MAP,
+  normalizeLookupPath,
+  normalizeSlugSegment,
+  safeDecodeURIComponent,
 };
 
 export const SECTION_ORDER = [
@@ -48,23 +53,6 @@ export const SECTION_LABEL_MAP: Record<
     desc: '多卷本断代编年史、间章衔接与衍生平行分支',
   },
 };
-
-export function safeDecodeURIComponent(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
-
-/**
- * Normalize a single path segment identically to export_public_site.py's
- * normalize_slug_segment: decode %XX first, then convert ASCII spaces to '-'.
- * Preserves CJK characters, alphanumerics, '&', '·', and full-width quotes.
- */
-export function normalizeSlugSegment(segment: string): string {
-  return safeDecodeURIComponent(segment).replace(/ /g, '-');
-}
 
 /**
  * Normalize a heading anchor with github-slugger so redirect targets and
@@ -133,34 +121,6 @@ export function relMdPathToCanonicalSlug(relMdPath: string): string {
 export function canonicalSlugToUrl(slug: string): string {
   const trimmed = slug.replace(/^\/+|\/+$/g, '');
   return trimmed ? `/wiki/${trimmed}/` : '/wiki/';
-}
-
-/**
- * Normalize an incoming URL pathname into the lookup key format used by
- * redirectsByPath and edgeRedirectMap (no trailing slash, mapped section slug,
- * spaces -> '-').
- */
-export function normalizeLookupPath(pathname: string): string {
-  const normalized = pathname.replace(/\\/g, '/').replace(/\/{2,}/g, '/');
-  const rawSegments = normalized.split('/').filter(Boolean);
-  if (rawSegments.length === 0) return '/';
-
-  const segments = rawSegments.map((seg) => safeDecodeURIComponent(seg));
-  if (segments[0] === 'wiki' && segments.length >= 2) {
-    const sectionMapped = SECTION_SLUG_MAP[segments[1]];
-    if (sectionMapped) {
-      segments[1] = sectionMapped;
-    }
-    for (let i = 2; i < segments.length; i++) {
-      let seg = segments[i];
-      if (i === segments.length - 1 && seg.endsWith('.md')) {
-        seg = seg.slice(0, -3);
-      }
-      segments[i] = seg.replace(/ /g, '-');
-    }
-  }
-
-  return '/' + segments.join('/');
 }
 
 export interface ResolvedHref {

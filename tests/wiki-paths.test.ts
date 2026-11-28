@@ -5,10 +5,16 @@ import {
   SECTION_LABEL_MAP,
   SECTION_SLUG_MAP,
   canonicalSlugToUrl,
+  normalizeLookupPath,
   normalizeSlugSegment,
   relMdPathToCanonicalSlug,
   resolveMarkdownHref,
 } from '../src/lib/wiki-paths';
+import {
+  SECTION_SLUG_MAP as EDGE_SECTION_SLUG_MAP,
+  normalizeLookupPath as edgeNormalizeLookupPath,
+  normalizeSlugSegment as edgeNormalizeSlugSegment,
+} from '../functions/redirect-core.mjs';
 import { getWikiGraph } from '../src/lib/wiki-graph';
 
 const WIKI_DIR = path.resolve(process.cwd(), 'src/content/wiki');
@@ -28,6 +34,9 @@ function collectMarkdownFiles(dir: string, baseDir = dir): string[] {
 
 describe('wiki-paths', () => {
   it('exposes the five section mappings and labels', () => {
+    expect(SECTION_SLUG_MAP).toBe(EDGE_SECTION_SLUG_MAP);
+    expect(normalizeLookupPath).toBe(edgeNormalizeLookupPath);
+    expect(normalizeSlugSegment).toBe(edgeNormalizeSlugSegment);
     expect(SECTION_SLUG_MAP).toEqual({
       '00-企划': 'projects',
       '01-人物': 'characters',

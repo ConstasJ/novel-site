@@ -15,6 +15,7 @@ import { remarkWikiLinks } from '../src/plugins/remark-wiki-links';
 import { rehypeWikiInfobox } from '../src/plugins/rehype-wiki-infobox';
 import { rehypeWikiHatnote } from '../src/plugins/rehype-wiki-hatnote';
 import { rehypeWikiNavbox } from '../src/plugins/rehype-wiki-navbox';
+import { getWikiGraph } from '../src/lib/wiki-graph';
 
 const CONTENT_DIR = path.resolve(process.cwd(), 'src/content');
 
@@ -252,4 +253,63 @@ describe('markdown-plugins pipeline', () => {
     expect(metaLink!.hasAttribute('data-wiki-slug')).toBe(false);
     expect(doc.querySelector('details.wiki-navbox')).not.toBeNull();
   });
+
+  it('matches all 274/274 anchored redirects against real rendered heading IDs (Review Focus #3)', async () => {
+    const wikiDir = path.join(CONTENT_DIR, 'wiki');
+    const graph = getWikiGraph(wikiDir);
+    const anchoredRedirects = graph.redirects.filter((r) => r.anchor.length > 0);
+    expect(anchoredRedirects.length).toBe(274);
+
+    // Render each unique target article once and collect its real rehype-slug heading IDs
+    const idsByTargetSlug = new Map<string, Set<string>>();
+    const uniqueTargetSlugs = [...new Set(anchoredRedirects.map((r) => r.targetSlug))];
+
+    for (const slug of uniqueTargetSlugs) {
+      const article = graph.articlesBySlug.get(slug);
+      expect(article, `missing target article for slug: ${slug}`).toBeDefined();
+      const absPath = path.join(wikiDir, article!.relPath);
+      const raw = fs.readFileSync(absPath, 'utf8');
+      const html = await renderMarkdown(raw, absPath);
+      const doc = parseHtml(html);
+
+      const ids = new Set<string>();
+      for (const el of doc.querySelectorAll('[id]')) {
+        const id = decodeHtmlAttr(el.getAttribute('id'));
+        if (id) ids.add(id);
+      }
+      idsByTargetSlug.set(slug, ids);
+    }
+
+    const missing: Array<{ source: string; target: string; anchor: string }> = [];
+    for (const redir of anchoredRedirects) {
+      const targetIds = idsByTargetSlug.get(redir.targetSlug);
+      if (!targetIds || !targetIds.has(redir.anchor)) {
+        missing.push({
+          source: redir.sourcePath,
+          target: redir.targetSlug,
+          anchor: redir.anchor,
+        });
+      }
+    }
+    expect(missing).toEqual([]);
+
+    // Explicit spot checks for special-char / case / space / punctuation anchors
+    const twilight = anchoredRedirects.find((r) => r.fromTitle === 'Twilight Splash');
+    expect(twilight?.anchor).toBe('twilight-splash');
+    expect(idsByTargetSlug.get(twilight!.targetSlug)?.has('twilight-splash')).toBe(true);
+
+    const kitayama = anchoredRedirects.find((r) => r.fromTitle === '北山Studio');
+    expect(kitayama?.anchor).toBe('北山-studio');
+    expect(idsByTargetSlug.get(kitayama!.targetSlug)?.has('北山-studio')).toBe(true);
+
+    const asuna = anchoredRedirects.find((r) => r.fromTitle === '一之濑明日奈');
+    expect(asuna?.targetSlug).toBe('characters/千年研讨会与C&C成员');
+    expect(asuna?.anchor).toBe('一之濑明日奈');
+    expect(idsByTargetSlug.get(asuna!.targetSlug)?.has('一之濑明日奈')).toBe(true);
+
+    // Sample anchor containing Chinese punctuation / enumeration comma if present, plus 4-level story anchor
+    const accomplice = anchoredRedirects.find((r) => r.fromTitle === '共犯宣言');
+    expect(accomplice?.anchor).toBe('新宿站月台惊魂与共犯宣言');
+    expect(idsByTargetSlug.get(accomplice!.targetSlug)?.has('新宿站月台惊魂与共犯宣言')).toBe(true);
+  }, 30000);
 });

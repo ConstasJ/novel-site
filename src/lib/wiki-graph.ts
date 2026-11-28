@@ -69,6 +69,7 @@ export interface WikiGraph {
   navboxGroups: Map<string, WikiArticleMeta[]>;
   previewsPayload: Record<string, WikiPreviewItem>;
   edgeRedirectMap: Record<string, EdgeRedirectTarget>;
+  articleAliasMap: Record<string, string>;
   getRelatedFallback(slug: string): WikiArticleMeta[];
 }
 
@@ -427,8 +428,14 @@ export function getWikiGraph(wikiRootDir?: string): WikiGraph {
     group.push(art);
   }
 
-  // Pass 4: build previews payload
+  // Pass 4: build previews payload and canonical article/index alias map for edge fallback
   const previewsPayload: Record<string, WikiPreviewItem> = {};
+  const articleAliasMap: Record<string, string> = {
+    '/wiki': '/wiki/',
+  };
+  for (const secSlug of SECTION_ORDER) {
+    articleAliasMap[`/wiki/${secSlug}`] = `/wiki/${secSlug}/`;
+  }
   for (const art of articlesList) {
     const item: WikiPreviewItem = {
       t: art.title,
@@ -440,6 +447,7 @@ export function getWikiGraph(wikiRootDir?: string): WikiGraph {
       item.st = 1;
     }
     previewsPayload[art.slug] = item;
+    articleAliasMap[`/wiki/${art.slug}`] = art.url;
   }
 
   const backlinksBySlug = new Map<string, BacklinkItem[]>();
@@ -455,6 +463,7 @@ export function getWikiGraph(wikiRootDir?: string): WikiGraph {
     navboxGroups,
     previewsPayload,
     edgeRedirectMap,
+    articleAliasMap,
     getRelatedFallback(slug: string): WikiArticleMeta[] {
       const current = articlesBySlug.get(slug);
       if (!current) return [];
