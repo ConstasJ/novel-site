@@ -15,6 +15,38 @@ function writeJsonIfChanged(filePath: string, payload: unknown): void {
   fs.writeFileSync(filePath, nextContent, 'utf8');
 }
 
+function buildAliasesPayload(graph: ReturnType<typeof getWikiGraph>): { aliases: Record<string, string[]> } {
+  const aliasesRecord: Record<string, string[]> = {};
+
+  const recordAlias = (alias: string, slug: string) => {
+    const key = alias.trim().toLowerCase();
+    if (!key) return;
+    if (!aliasesRecord[key]) {
+      aliasesRecord[key] = [];
+    }
+    if (!aliasesRecord[key].includes(slug)) {
+      aliasesRecord[key].push(slug);
+    }
+  };
+
+  // 1. 各词条本身的 aliases
+  for (const art of graph.articlesList) {
+    recordAlias(art.title, art.slug);
+    for (const a of art.aliases) {
+      recordAlias(a, art.slug);
+    }
+  }
+
+  // 2. 全部重定向存根 (fromTitle -> targetSlug)
+  for (const redir of graph.redirects) {
+    if (redir.fromTitle && redir.targetSlug) {
+      recordAlias(redir.fromTitle, redir.targetSlug);
+    }
+  }
+
+  return { aliases: aliasesRecord };
+}
+
 function generateEdgeArtifacts(rootDir: string): void {
   const wikiDir = path.join(rootDir, 'src/content/wiki');
   if (!fs.existsSync(wikiDir)) return;
@@ -50,6 +82,9 @@ export function wikiArtifactsIntegration(): AstroIntegration {
         const distDir = fileURLToPath(dir);
         const previewsPath = path.join(distDir, 'data/wiki-previews.json');
         writeJsonIfChanged(previewsPath, graph.previewsPayload);
+
+        const aliasesPath = path.join(distDir, 'data/wiki-aliases.json');
+        writeJsonIfChanged(aliasesPath, buildAliasesPayload(graph));
       },
       'astro:server:setup': ({ server }) => {
         server.middlewares.use((req, res, next) => {
@@ -66,6 +101,13 @@ export function wikiArtifactsIntegration(): AstroIntegration {
             res.statusCode = 200;
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
             res.end(JSON.stringify(graph.previewsPayload));
+            return;
+          }
+
+          if (url.pathname === '/data/wiki-aliases.json') {
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify(buildAliasesPayload(graph)));
             return;
           }
 

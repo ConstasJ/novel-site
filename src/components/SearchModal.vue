@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue';
+import { ref, onMounted, onUnmounted, nextTick, watch } from 'vue';
+import { matchAliases, type AliasIndexPayload, type PreviewItemLike } from '../lib/search-aliases';
 
 interface PagefindSearchResult {
   id: string;
@@ -32,6 +33,8 @@ interface LoadedResultItem {
   excerpt: string;
   type?: string;
   projects?: string[];
+  isAliasHit?: boolean;
+  matchedAlias?: string;
 }
 
 const isOpen = ref(false);
@@ -48,6 +51,8 @@ const resultsContainerRef = ref<HTMLDivElement | null>(null);
 
 let pagefindInstance: any = null;
 let pagefindInitPromise: Promise<any> | null = null;
+let aliasIndexCache: AliasIndexPayload | null = null;
+let previewsCache: Record<string, PreviewItemLike> | null = null;
 
 const TYPE_OPTIONS = [
   { value: 'all', label: '全部类型' },
@@ -70,13 +75,39 @@ const PROJECT_OPTIONS = [
   { value: '衍生与平行分支', label: '衍生分支' },
 ];
 
+// 板块到类型的映射
+const SECTION_TO_TYPE: Record<string, string> = {
+  '00-企划': '企划',
+  '01-人物': '人物',
+  '02-技术': '技术',
+  '03-制度设计': '制度设计',
+  '04-情节故事': '情节故事',
+};
+
+async function loadArtifacts(): Promise<void> {
+  if (aliasIndexCache && previewsCache) return;
+  try {
+    const [aliasRes, prevRes] = await Promise.all([
+      fetch('/data/wiki-aliases.json'),
+      fetch('/data/wiki-previews.json'),
+    ]);
+    if (aliasRes.ok) {
+      aliasIndexCache = await aliasRes.json();
+    }
+    if (prevRes.ok) {
+      previewsCache = await prevRes.json();
+    }
+  } catch (e) {
+    console.warn('Failed to load wiki alias/preview artifacts in search modal:', e);
+  }
+}
+
 async function initPagefind(): Promise<any> {
   if (pagefindInstance) return pagefindInstance;
   if (pagefindInitPromise) return pagefindInitPromise;
 
   pagefindInitPromise = (async () => {
     try {
-      // 动态导入 Pagefind 静态生成的文件，使用动态路径规避静态解析错误
       const pagefindPath = '/pagefind/pagefind.js';
       const pf = await import(/* @vite-ignore */ pagefindPath);
       if (pf && typeof pf.init === 'function') {
@@ -106,55 +137,111 @@ async function executeSearch() {
   }
 
   isSearching.value = true;
-  const pf = await initPagefind();
-  if (!pf || typeof pf.search !== 'function') {
-    isSearching.value = false;
-    return;
-  }
 
-  try {
-    const filters: Record<string, any> = {};
-    if (selectedType.value !== 'all') {
-      filters.type = selectedType.value;
+  // 1. 尝试别名匹配置顶
+  const aliasHits = matchAliases(query, aliasIndexCache, previewsCache);
+  const aliasResults: LoadedResultItem[] = [];
+  const seenUrls = new Set<string>();
+
+  for (const hit of aliasHits) {
+    const itemType = SECTION_TO_TYPE[hit.section] || hit.section;
+    // 检查 Facet 筛选
+    if (selectedType.value !== 'all' && itemType !== selectedType.value) {
+      continue;
     }
-    if (selectedProject.value !== 'all') {
-      filters.project = selectedProject.value;
+    if (selectedProject.value !== 'all' && !hit.projects.includes(selectedProject.value)) {
+      continue;
     }
 
-    const searchResponse = await pf.search(query, {
-      filters: Object.keys(filters).length > 0 ? filters : undefined,
+    seenUrls.add(hit.url);
+    aliasResults.push({
+      id: hit.slug,
+      url: hit.url,
+      title: hit.title,
+      excerpt: `（别名命中：<mark class="font-semibold">${hit.matchedAlias}</mark>）`,
+      type: itemType,
+      projects: hit.projects,
+      isAliasHit: true,
+      matchedAlias: hit.matchedAlias,
     });
-
-    if (!searchResponse || !Array.isArray(searchResponse.results)) {
-      results.value = [];
-      isSearching.value = false;
-      return;
-    }
-
-    // 取前 20 条结果并并发加载详细数据
-    const rawItems: PagefindSearchResult[] = searchResponse.results.slice(0, 20);
-    const loaded = await Promise.all(
-      rawItems.map(async (item) => {
-        const data = await item.data();
-        return {
-          id: item.id || data.url,
-          url: data.url,
-          title: data.meta?.title || '未命名词条',
-          excerpt: data.excerpt || '',
-          type: data.filters?.type?.[0],
-          projects: data.filters?.project,
-        };
-      })
-    );
-
-    results.value = loaded;
-    activeIndex.value = 0;
-  } catch (e) {
-    console.error('Pagefind search error:', e);
-    results.value = [];
-  } finally {
-    isSearching.value = false;
   }
+
+  // 2. Pagefind 全文检索
+  const pf = await initPagefind();
+  let pagefindLoaded: LoadedResultItem[] = [];
+
+  if (pf && typeof pf.search === 'function') {
+    try {
+      const filters: Record<string, any> = {};
+      if (selectedType.value !== 'all') {
+        filters.type = selectedType.value;
+      }
+      if (selectedProject.value !== 'all') {
+        filters.project = selectedProject.value;
+      }
+
+      let searchResponse = await pf.search(query, {
+        filters: Object.keys(filters).length > 0 ? filters : undefined,
+      });
+
+      // CJK Intl.Segmenter 重试分词策略：若 0 条结果且包含 CJK 字符，尝试按词切分并以空格连接
+      if (
+        (!searchResponse || searchResponse.results.length === 0) &&
+        typeof Intl !== 'undefined' &&
+        Intl.Segmenter &&
+        /[\u4e00-\u9fa5]/.test(query)
+      ) {
+        try {
+          const segmenter = new Intl.Segmenter('zh', { granularity: 'word' });
+          const words = Array.from(segmenter.segment(query))
+            .map((s) => s.segment.trim())
+            .filter((w) => w.length > 0);
+          if (words.length > 1) {
+            const segmentedQuery = words.join(' ');
+            const retryResp = await pf.search(segmentedQuery, {
+              filters: Object.keys(filters).length > 0 ? filters : undefined,
+            });
+            if (retryResp && retryResp.results.length > 0) {
+              searchResponse = retryResp;
+            }
+          }
+        } catch (segErr) {
+          // ignore
+        }
+      }
+
+      if (searchResponse && Array.isArray(searchResponse.results)) {
+        const rawItems: PagefindSearchResult[] = searchResponse.results.slice(0, 20);
+        const loaded = await Promise.all(
+          rawItems.map(async (item) => {
+            const data = await item.data();
+            return {
+              id: item.id || data.url,
+              url: data.url,
+              title: data.meta?.title || '未命名词条',
+              excerpt: data.excerpt || '',
+              type: data.filters?.type?.[0],
+              projects: data.filters?.project,
+            };
+          })
+        );
+
+        for (const item of loaded) {
+          if (!seenUrls.has(item.url)) {
+            seenUrls.add(item.url);
+            pagefindLoaded.push(item);
+          }
+        }
+      }
+    } catch (e) {
+      console.error('Pagefind search error:', e);
+    }
+  }
+
+  // 合并结果：别名置顶 + Pagefind 检索
+  results.value = [...aliasResults, ...pagefindLoaded];
+  activeIndex.value = 0;
+  isSearching.value = false;
 }
 
 watch([searchQuery, selectedType, selectedProject], () => {
@@ -167,6 +254,7 @@ watch([searchQuery, selectedType, selectedProject], () => {
 function openModal() {
   isOpen.value = true;
   initPagefind();
+  loadArtifacts();
   nextTick(() => {
     inputRef.value?.focus();
     inputRef.value?.select();
@@ -181,7 +269,6 @@ function closeModal() {
 }
 
 function handleKeydown(e: KeyboardEvent) {
-  // 全局唤醒快捷键：⌘K, Ctrl+K, 或 / (当输入焦点不在 input/textarea 时)
   if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
     e.preventDefault();
     if (isOpen.value) {
@@ -206,7 +293,6 @@ function handleKeydown(e: KeyboardEvent) {
     }
   }
 
-  // 弹窗打开时的导航逻辑
   if (!isOpen.value) return;
 
   if (e.key === 'Escape') {
@@ -371,7 +457,12 @@ onUnmounted(() => {
             @click="navigateTo(item.url)"
           >
             <div class="flex items-center justify-between gap-2 mb-1">
-              <span class="font-medium text-sm text-[var(--text-primary)]">{{ item.title }}</span>
+              <div class="flex items-center gap-2">
+                <span class="font-medium text-sm text-[var(--text-primary)]">{{ item.title }}</span>
+                <span v-if="item.isAliasHit" class="text-[10px] px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-medium">
+                  别名命中
+                </span>
+              </div>
               <div class="flex items-center gap-1.5 shrink-0">
                 <span v-if="item.type" class="text-[10px] px-1.5 py-0.2 border rounded text-[var(--text-muted)] border-[var(--border-subtle)]">
                   {{ item.type }}
